@@ -40,3 +40,14 @@ def test_update_roundtrip(isolated_home):
     cfg = ConfigManager().load()
     assert cfg["idle_timeout"] == 120
     assert cfg["excluded_apps"] == ["KeePassXC"]
+
+
+def test_old_default_colours_move_to_new_palette(isolated_home):
+    mgr = ConfigManager()
+    mgr.path.write_text(json.dumps({"categories": {
+        "Development": {"type": "productive", "color": "#4f8cff"},
+        "Mine": {"type": "neutral", "color": "#123456"},
+    }}))
+    cats = mgr.load()["categories"]
+    assert cats["Development"]["color"] == "#6C8CFF"
+    assert cats["Mine"]["color"] == "#123456"  # custom colours are left alone

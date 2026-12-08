@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import (
 from screentracker.common.timeutil import day_bounds, format_clock, format_duration
 
 from .. import theme
-from ..widgets import Card
+from ..widgets import Card, Timeline
 from .base import Page
 
 MERGE_GAP = 5.0
@@ -51,10 +51,15 @@ class ActivityPage(Page):
         self.header.addWidget(self.date_edit)
         self.header.addWidget(next_b)
 
+        tl = Card("The day at a glance", subtitle="Hover a block for details; hatched means idle")
+        self.timeline = Timeline()
+        tl.add(self.timeline)
+        self.body.addWidget(tl)
+
         card = Card()
         tools = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Filter by app, category or title…")
+        self.search.setPlaceholderText("Search apps, categories or window titles")
         self.search.textChanged.connect(self._fill)
         self.hide_idle = QCheckBox("Hide idle")
         self.hide_idle.setChecked(True)
@@ -111,6 +116,7 @@ class ActivityPage(Page):
             merged.append({"start": s.start, "end": s.end, "app": s.app, "title": s.title, "state": s.state,
                            "category": s.category, "active": s.duration if s.state == "active" else 0.0})
         self.rows = merged
+        self.timeline.set_data(self.ctx.analytics.timeline(self.day), start, end)
         self._fill()
 
     def _fill(self):
@@ -141,7 +147,7 @@ class ActivityPage(Page):
                     item.setToolTip(v)
                 self.table.setItem(i, j, item)
         self.table.setUpdatesEnabled(True)
-        self.total_label.setText(f"{len(rows)} entries · {format_duration(total)} active")
+        self.total_label.setText(f"{len(rows)} entries, {format_duration(total)} active")
 
     def _delete_selected(self):
         idx = sorted({i.row() for i in self.table.selectedIndexes()})

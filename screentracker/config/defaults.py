@@ -6,16 +6,23 @@ import copy
 
 # type: productive | neutral | distracting
 DEFAULT_CATEGORIES: dict[str, dict[str, str]] = {
-    "Development": {"type": "productive", "color": "#4f8cff"},
-    "Productivity": {"type": "productive", "color": "#22c55e"},
-    "Learning": {"type": "productive", "color": "#14b8a6"},
-    "Communication": {"type": "neutral", "color": "#a855f7"},
-    "Browsing": {"type": "neutral", "color": "#f59e0b"},
-    "System": {"type": "neutral", "color": "#64748b"},
-    "Entertainment": {"type": "distracting", "color": "#ef4444"},
-    "Social Media": {"type": "distracting", "color": "#ec4899"},
-    "Games": {"type": "distracting", "color": "#f97316"},
-    "Uncategorized": {"type": "neutral", "color": "#94a3b8"},
+    "Development": {"type": "productive", "color": "#6C8CFF"},
+    "Productivity": {"type": "productive", "color": "#4CC38A"},
+    "Learning": {"type": "productive", "color": "#3BBCC9"},
+    "Communication": {"type": "neutral", "color": "#B08CF0"},
+    "Browsing": {"type": "neutral", "color": "#9FB3C8"},
+    "System": {"type": "neutral", "color": "#7A8B99"},
+    "Entertainment": {"type": "distracting", "color": "#F07167"},
+    "Social Media": {"type": "distracting", "color": "#F28AC0"},
+    "Games": {"type": "distracting", "color": "#F4A259"},
+    "Uncategorized": {"type": "neutral", "color": "#5E6B76"},
+}
+
+# Colours shipped in 1.0.0; settings still using them are moved to the new palette.
+LEGACY_COLORS = {
+    "#4f8cff": "#6C8CFF", "#22c55e": "#4CC38A", "#14b8a6": "#3BBCC9", "#a855f7": "#B08CF0",
+    "#f59e0b": "#9FB3C8", "#64748b": "#7A8B99", "#ef4444": "#F07167", "#ec4899": "#F28AC0",
+    "#f97316": "#F4A259", "#94a3b8": "#5E6B76",
 }
 
 UNCATEGORIZED = "Uncategorized"

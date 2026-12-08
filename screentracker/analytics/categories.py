@@ -67,7 +67,7 @@ class Categorizer:
         return self.categories.get(category, {}).get("type", "neutral")
 
     def color(self, category: str) -> str:
-        return self.categories.get(category, {}).get("color", "#94a3b8")
+        return self.categories.get(category, {}).get("color", "#5E6B76")
 
     def names(self) -> list[str]:
         return list(self.categories)

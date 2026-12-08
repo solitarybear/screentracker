@@ -71,7 +71,7 @@ class AppUsage:
     seconds: float
     share: float = 0.0
     runtime: float = 0.0
-    color: str = "#94a3b8"
+    color: str = "#5E6B76"
 
 
 @dataclass

@@ -14,7 +14,7 @@ from loguru import logger
 from screentracker.exceptions import ConfigurationError
 from screentracker.paths import config_file, ensure_directories
 
-from .defaults import CATEGORY_TYPES, DEFAULT_SETTINGS, UNCATEGORIZED, default_settings
+from .defaults import CATEGORY_TYPES, LEGACY_COLORS, DEFAULT_SETTINGS, UNCATEGORIZED, default_settings
 
 _LEGACY_KEYS = {"track_interval": "sample_interval"}
 
@@ -50,11 +50,12 @@ def _validate(cfg: dict) -> dict:
     cfg["daily_limits"] = clean_limits
     if not isinstance(cfg.get("categories"), dict) or not cfg["categories"]:
         cfg["categories"] = copy.deepcopy(DEFAULT_SETTINGS["categories"])
-    cfg["categories"].setdefault(UNCATEGORIZED, {"type": "neutral", "color": "#94a3b8"})
+    cfg["categories"].setdefault(UNCATEGORIZED, {"type": "neutral", "color": "#5E6B76"})
     for meta in cfg["categories"].values():
         if meta.get("type") not in CATEGORY_TYPES:
             meta["type"] = "neutral"
-        meta.setdefault("color", "#94a3b8")
+        meta.setdefault("color", "#5E6B76")
+        meta["color"] = LEGACY_COLORS.get(str(meta["color"]).lower(), meta["color"])
     rules = cfg.get("category_rules")
     if not isinstance(rules, list):
         rules = copy.deepcopy(DEFAULT_SETTINGS["category_rules"])

@@ -53,7 +53,7 @@ class SettingsPage(Page):
         self.idle.setSuffix(" min")
         self.idle.valueChanged.connect(lambda v: self._save(idle_timeout=v * 60))
         f.addRow("Count as idle after no input for", self.idle)
-        self.media = QCheckBox("Watching video / calls count as active")
+        self.media = QCheckBox("Count watching videos and calls as active")
         self.media.setToolTip("Apps that prevent the screen from dimming (video players, browsers playing video) "
                               "keep the time active even without keyboard/mouse input.")
         self.media.toggled.connect(lambda v: self._save(media_counts_as_active=v))
@@ -68,7 +68,7 @@ class SettingsPage(Page):
 
         # privacy
         pr = Card("Privacy")
-        self.titles = QCheckBox("Record window titles (shows websites, documents)")
+        self.titles = QCheckBox("Record window titles, to show websites and documents")
         self.titles.toggled.connect(lambda v: self._save(store_titles=v))
         pr.add(self.titles)
         lab = QLabel("Never track these apps (one per line, part of the name is enough):")
@@ -79,7 +79,7 @@ class SettingsPage(Page):
         self.excluded.setPlaceholderText("e.g.\nKeePassXC\nBitwarden")
         self.excluded.setFixedHeight(90)
         pr.add(self.excluded)
-        save_ex = QPushButton("Save excluded apps")
+        save_ex = QPushButton("Save list")
         save_ex.clicked.connect(self._save_excluded)
         pr.add(save_ex)
         note = QLabel("All data stays on this computer in an SQLite file. Nothing is ever uploaded.")
@@ -151,7 +151,7 @@ class SettingsPage(Page):
         self.sys_info.setTextFormat(Qt.TextFormat.RichText)
         sy.add(self.sys_info)
         sl = QHBoxLayout()
-        setup = QPushButton("Install / repair (extension + autostart + launcher)")
+        setup = QPushButton("Set up or repair tracking")
         setup.setObjectName("Primary")
         setup.clicked.connect(self._run_setup)
         self.start_btn = QPushButton("Start tracker now")
@@ -160,7 +160,7 @@ class SettingsPage(Page):
         sl.addWidget(self.start_btn)
         sl.addStretch()
         sy.lay.addLayout(sl)
-        about = QLabel(f"{APP_NAME} {__version__} · MIT License · data: {data_root()}")
+        about = QLabel(f"{APP_NAME} {__version__}, MIT License. Your data folder is {data_root()}")
         about.setObjectName("Faint")
         sy.add(about)
         self.body.addWidget(sy)
@@ -269,8 +269,8 @@ class SettingsPage(Page):
             size = 0.0
         span = ""
         if first:
-            span = f" · since {date.fromtimestamp(first):%d %b %Y}"
-        self.data_info.setText(f"{db.row_count():,} sessions{span} · {size:.1f} MB · {db.path}")
+            span = f" since {date.fromtimestamp(first):%-d %b %Y}"
+        self.data_info.setText(f"{db.row_count():,} sessions{span}, {size:.1f} MB, stored in {db.path}")
 
         st = tracker_status(db)
         ext_installed = installer.EXT_DST.exists()

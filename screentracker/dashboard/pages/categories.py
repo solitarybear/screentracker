@@ -190,7 +190,7 @@ class CategoriesPage(Page):
         if name in self.ctx.settings["categories"]:
             QMessageBox.information(self, "New category", f"'{name}' already exists.")
             return
-        self._set_cat(name, type="neutral", color="#0ea5e9")
+        self._set_cat(name, type="neutral", color="#7FC8F8")
         self.refresh()
 
     def _delete_category(self, name: str):

@@ -17,9 +17,10 @@ desktop dashboard. It can also nudge you with break reminders, daily limits and 
   refined by title (YouTube → Entertainment, GitHub → Development, Google Docs → Productivity).
   Re-assign any app with one click; changes apply to all past data.
 - **Dashboard** (PyQt6, dark/light):
-  - *Overview*: stats, focus goal ring, timeline of the day, hour-by-hour chart, categories, top apps & websites.
+  - *Today*: a 24-hour day dial (hover any arc to see what you were doing), key figures, focus goal,
+    hour-by-hour chart, categories, top apps and websites. Browse back to any earlier day.
   - *Trends*: 7/14/30/90-day stacked chart, comparison with the previous period, average day and weekday patterns.
-  - *Activity log*: searchable list of every session; you can delete sessions you don't want kept.
+  - *Activity log*: a timeline of the day and a searchable list of every session; delete sessions you don't want kept.
   - *Categories*, *Goals & limits*, *Settings*.
 - **Wellbeing**: break reminders (default: after 50 min of continuous use), daily limits per app
   or category (warnings at 80% and 100%), and a daily productive-time goal, all shown as desktop notifications.
@@ -78,7 +79,7 @@ Service logs: `journalctl --user -u screentracker -f` and `~/.local/share/Screen
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest            # 30 tests: tracker logic, analytics, config, exports, GUI smoke test
+.venv/bin/pytest            # 31 tests: tracker logic, analytics, config, exports, GUI smoke test
 .venv/bin/ruff check screentracker tests
 ```
 
