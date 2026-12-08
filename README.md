@@ -1,0 +1,97 @@
+# ScreenTracker
+
+A privacy-first, **fully offline** screen time tracker for Ubuntu (GNOME, Wayland or X11).
+It records which app/window you actually use, separates *active* time from *idle* time,
+categorises everything as productive / neutral / distracting, and shows it in a fast
+desktop dashboard. It can also nudge you with break reminders, daily limits and a focus goal.
+
+![Overview](docs/screenshots/overview.png)
+
+## Features
+
+- **Accurate tracking**: focused app + window title every second. Idle time (no keyboard/mouse
+  input) is detected and cut back, so a coffee break doesn't count as "active". Locked screen and
+  suspend are never counted. Watching a video (apps that block screen dimming) still counts as active.
+- **Active vs. open time**: how long each app was *focused* versus how long it was *open*.
+- **Categories**: about 200 built-in rules (VS Code → Development, Steam → Games, …). Browser tabs are
+  refined by title (YouTube → Entertainment, GitHub → Development, Google Docs → Productivity).
+  Re-assign any app with one click; changes apply to all past data.
+- **Dashboard** (PyQt6, dark/light):
+  - *Overview*: stats, focus goal ring, timeline of the day, hour-by-hour chart, categories, top apps & websites.
+  - *Trends*: 7/14/30/90-day stacked chart, comparison with the previous period, average day and weekday patterns.
+  - *Activity log*: searchable list of every session; you can delete sessions you don't want kept.
+  - *Categories*, *Goals & limits*, *Settings*.
+- **Wellbeing**: break reminders (default: after 50 min of continuous use), daily limits per app
+  or category (warnings at 80% and 100%), and a daily productive-time goal, all shown as desktop notifications.
+- **Export**: PDF report, HTML report, Excel workbook, CSV sessions, JSON.
+- **CLI**: `status`, `report`, `export`, `purge`, … for the terminal.
+- **Privacy**: data lives in `~/.local/share/ScreenTracker/` as SQLite. Nothing is uploaded. You can
+  turn off title recording, exclude apps (password managers etc.), set automatic retention, or delete data.
+
+## Install
+
+```bash
+./scripts/install.sh
+```
+
+This creates/uses `.venv`, installs the package and then (for your user only, no sudo):
+
+1. installs the **ScreenTracker Window Info** GNOME Shell extension. GNOME on Wayland does not let
+   normal programs see which window is focused; this small extension exposes only that over the
+   local session D-Bus.
+2. installs and starts a **systemd user service**, so tracking runs in the background and starts at login.
+3. adds **ScreenTracker** to your app grid.
+
+**On Wayland, log out and back in once** so GNOME loads the extension. Until then, apps that run
+natively on Wayland appear as "Unknown" (XWayland apps are still identified).
+
+Uninstall (keeps your data): `./scripts/uninstall.sh`
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `screentracker` | open the dashboard |
+| `screentracker status` | is the tracker running? which detection backend? today's totals |
+| `screentracker report` | today's report in the terminal (`--day yesterday`, `--week`, `--month`, `--days 30`, `--from 2026-01-01 --to 2026-01-31`) |
+| `screentracker export -f pdf --week` | export (`csv`, `json`, `xlsx`, `html`, `pdf`) to `~/.local/share/ScreenTracker/exports` or `-o FILE` |
+| `screentracker demo` | explore the dashboard on 3 weeks of generated data (separate database, your real data is untouched) |
+| `screentracker daemon` | run the tracker in the foreground (the service does this for you) |
+| `screentracker purge --before 2026-01-01` | delete old data (`--all` for everything) |
+| `screentracker setup` / `uninstall` | (re)install or remove extension, service and launcher |
+
+(Use `.venv/bin/screentracker` or activate the venv first.)
+
+Service logs: `journalctl --user -u screentracker -f` and `~/.local/share/ScreenTracker/logs/`.
+
+## How the numbers are computed
+
+- **Active**: the focused window had keyboard/mouse input within the idle timeout (default 5 min).
+  When you become idle, the idle period is removed from the active session retroactively.
+- **Idle**: the screen was on and unlocked, but there was no input.
+- **Screen on** = active + idle. Locked/suspended time is not recorded.
+- **Productive share** = time in *productive* categories ÷ active time.
+- **Longest focus** = longest stretch in one category (interruptions under 60 s tolerated).
+- **App switches**: changes of focused app within a session.
+
+## Development
+
+```bash
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest            # 30 tests: tracker logic, analytics, config, exports, GUI smoke test
+.venv/bin/ruff check screentracker tests
+```
+
+The tracker is tested with a fake desktop probe and a fake clock (see `tests/test_tracker.py`),
+so idle, lock, suspend, video playback, limits and break reminders are all covered without a real desktop.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DATABASE.md](docs/DATABASE.md).
+
+## Requirements
+
+Ubuntu 22.04+ (tested on 24.04, GNOME 46 Wayland), Python 3.12+. Other X11 desktops work through
+`xprop` (install `xprintidle` for idle detection).
+
+## License
+
+MIT

@@ -1,0 +1,8 @@
+{
+  "uuid": "screentracker@screentracker.local",
+  "name": "ScreenTracker Window Info",
+  "description": "Lets the local ScreenTracker daemon read which window is focused (GNOME on Wayland hides this from other apps). Exposes data over the session D-Bus only; nothing leaves your computer.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "version": 1,
+  "url": ""
+}

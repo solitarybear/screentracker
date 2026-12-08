@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screentracker"
+version = "1.0.0"
+description = "Privacy-first, offline screen time tracker for Ubuntu / GNOME"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Aman Agarwal" }]
+license = { text = "MIT" }
+dependencies = [
+    "PyQt6>=6.5",
+    "loguru>=0.7",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov", "ruff", "black", "mypy"]
+
+[project.scripts]
+screentracker = "screentracker.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["screentracker*"]
+
+[tool.black]
+line-length = 110
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
