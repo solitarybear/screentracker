@@ -90,6 +90,9 @@ Restart=on-failure
 RestartSec=10
 Environment=PYTHONUNBUFFERED=1
 Nice=10
+# Offline by design: the kernel refuses any network socket (only local D-Bus/unix sockets work).
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
 
 [Install]
 WantedBy=graphical-session.target
@@ -116,6 +119,14 @@ def uninstall_service() -> None:
     if SERVICE_FILE.exists():
         SERVICE_FILE.unlink()
     _run(["systemctl", "--user", "daemon-reload"])
+
+
+def service_offline() -> bool:
+    """True when the installed service is locked to local sockets only."""
+    try:
+        return "RestrictAddressFamilies=AF_UNIX" in SERVICE_FILE.read_text()
+    except OSError:
+        return False
 
 
 def service_active() -> bool:

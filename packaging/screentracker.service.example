@@ -14,6 +14,9 @@ Restart=on-failure
 RestartSec=10
 Environment=PYTHONUNBUFFERED=1
 Nice=10
+# Offline by design: the kernel refuses any network socket (only local D-Bus/unix sockets work).
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
 
 [Install]
 WantedBy=graphical-session.target
