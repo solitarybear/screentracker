@@ -5,12 +5,12 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from PyQt6.QtCore import QDate
-from PyQt6.QtWidgets import QDateEdit, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 from screentracker.common.timeutil import format_clock, format_duration
 
 from .. import theme
-from ..adw import ActionRow, PrefGroup, app_icon, symbolic, usage_row
+from ..adw import ActionRow, DatePicker, PrefGroup, app_icon, symbolic, usage_row
 from ..widgets import BarDatum, CategoryBar, StackedBarChart
 from .base import Page
 
@@ -31,14 +31,13 @@ class OverviewPage(Page):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, parent)
         self.day = date.today()
+        self.follow_today = True  # stay on "today" across midnight unless the user picked a day
 
-        self.prev_btn = _icon_button("go-previous", "Previous day")
-        self.next_btn = _icon_button("go-next", "Next day")
+        self.prev_btn = _icon_button("go-previous", "Previous day (Alt+Left)")
+        self.next_btn = _icon_button("go-next", "Next day (Alt+Right)")
         self.header_start.addWidget(self.prev_btn)
         self.header_start.addWidget(self.next_btn)
-        self.date_edit = QDateEdit()
-        self.date_edit.setCalendarPopup(True)
-        self.date_edit.setDisplayFormat("ddd d MMM yyyy")
+        self.date_edit = DatePicker(has_data=ctx.db.active_days)
         self.date_edit.setAccessibleName("Day shown")
         self.today_btn = QPushButton("Back to today")
         self.header.addWidget(self.today_btn)
@@ -139,6 +138,7 @@ class OverviewPage(Page):
     # -------------------------------------------------------------- day
     def set_day(self, day: date):
         day = min(day, date.today())
+        self.follow_today = day == date.today()
         if day == self.day:
             return
         self.day = day
@@ -147,16 +147,19 @@ class OverviewPage(Page):
 
     def _sync_date_edit(self):
         self.date_edit.blockSignals(True)
-        self.date_edit.setMaximumDate(QDate.currentDate())
+        self.date_edit.restyle()
         self.date_edit.setDate(QDate(self.day.year, self.day.month, self.day.day))
         self.date_edit.blockSignals(False)
         self.next_btn.setEnabled(self.day < date.today())
         self.today_btn.setVisible(self.day != date.today())
 
     def is_live(self) -> bool:
-        return self.day == date.today()
+        return self.follow_today or self.day == date.today()
 
     def refresh(self):
+        if self.follow_today and self.day != date.today():  # the window stayed open past midnight
+            self.day = date.today()
+            self._sync_date_edit()
         t = theme.current()
         an = self.ctx.analytics
         day, today = self.day, date.today()

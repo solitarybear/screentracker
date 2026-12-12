@@ -30,8 +30,11 @@ class TrendsPage(Page):
         self.r_best = self.summary.add(ActionRow("Best focus day", icon=symbolic("month")))
         self.body.addWidget(self.summary)
 
-        daily = PrefGroup("Each day", "Active time by category. The dashed line is your focus goal.")
+        daily = PrefGroup("Each day", "Active time by category. The dashed line is your focus goal. "
+                          "Click a day to open it.")
         self.daily = daily.add_content(StackedBarChart(min_height=260, unit="hours"))
+        self.daily.clicked.connect(self._open_day)
+        self._days: list = []
         self.body.addWidget(daily)
 
         cat = PrefGroup("Categories", "Active time in each category over the period")
@@ -49,6 +52,11 @@ class TrendsPage(Page):
         self.apps = PrefGroup("Apps", "Time in front of you over the period")
         self.body.addWidget(self.apps)
         self.body.addStretch()
+
+    def _open_day(self, idx: int):
+        win = self.window()
+        if hasattr(win, "open_day") and idx < len(self._days):
+            win.open_day(self._days[idx])
 
     def _set_days(self, n):
         self.days = n
@@ -102,6 +110,7 @@ class TrendsPage(Page):
             parts = [(c, d.by_category.get(c, 0.0), an.cat.color(c)) for c in cat_order]
             label = d.day.strftime("%a") if self.days <= 7 else d.day.strftime("%d")
             bars.append(BarDatum(label, parts, d.day.strftime("%A %d %b"), highlight=d.day == last))
+        self._days = [d.day for d in totals]
         self.daily.set_data(bars, label_every=1 if self.days <= 14 else 3 if self.days <= 30 else 10,
                             goal_line=goal or None)
 

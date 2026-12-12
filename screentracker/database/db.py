@@ -9,6 +9,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Iterable
 
@@ -198,6 +199,17 @@ class Database:
         )
         return {r["app"]: r["s"] for r in rows}
 
+    def active_days(self, first: date, last: date) -> set[date]:
+        """Local days from ``first`` to ``last`` on which some active time started."""
+        from screentracker.common.timeutil import range_bounds
+
+        rows = self.conn.execute(
+            "SELECT DISTINCT date(start_ts, 'unixepoch', 'localtime') FROM activity"
+            " WHERE state='active' AND start_ts >= ? AND start_ts < ?",
+            range_bounds(first, last),
+        )
+        return {date.fromisoformat(r[0]) for r in rows}
+
     def known_apps(self) -> list[tuple[str, str, float]]:
         """``(app, app_id, active seconds)`` for every app ever seen."""
         rows = self.conn.execute(
@@ -221,6 +233,15 @@ class Database:
                 "DELETE FROM activity WHERE start_ts >= ? AND end_ts <= ?", (start, end)
             )
             removed = cur.rowcount
+            # a row covering the whole range is split into the parts before and after it
+            self.conn.execute(
+                "INSERT INTO activity(start_ts, end_ts, app, app_id, title, state)"
+                " SELECT ?, end_ts, app, app_id, title, state FROM activity WHERE start_ts < ? AND end_ts > ?",
+                (end, start, end),
+            )
+            self.conn.execute(
+                "UPDATE activity SET end_ts=? WHERE start_ts < ? AND end_ts > ?", (start, start, end)
+            )
             self.conn.execute(
                 "UPDATE activity SET end_ts=? WHERE start_ts < ? AND end_ts > ? AND end_ts <= ?",
                 (start, start, start, end),

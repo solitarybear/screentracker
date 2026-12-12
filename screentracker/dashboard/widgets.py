@@ -136,7 +136,9 @@ def _nice_step(max_value_h: float) -> float:
 
 
 class StackedBarChart(QWidget):
-    """Vertical stacked bars (seconds), y-axis in minutes or hours."""
+    """Vertical stacked bars (seconds), y-axis in minutes or hours. ``clicked`` sends a bar's index."""
+
+    clicked = pyqtSignal(int)
 
     def __init__(self, parent=None, unit: str = "auto", min_height: int = 220):
         super().__init__(parent)
@@ -233,6 +235,8 @@ class StackedBarChart(QWidget):
         if idx != self._hover:
             self._hover = idx
             self.update()
+            if self.receivers(self.clicked):
+                self.setCursor(Qt.CursorShape.PointingHandCursor if idx >= 0 else Qt.CursorShape.ArrowCursor)
         if idx >= 0:
             d = self.data[idx]
             lines = [f"<b>{d.tooltip_title or d.label}</b>&nbsp;&nbsp;{format_duration(d.total)}"]
@@ -242,6 +246,11 @@ class StackedBarChart(QWidget):
             QToolTip.showText(ev.globalPosition().toPoint(), "<br>".join(lines), self)
         else:
             QToolTip.hideText()
+
+    def mousePressEvent(self, ev):  # noqa: N802 - Qt API
+        idx = next((i for r, i in self._bars if r.contains(ev.position())), -1)
+        if idx >= 0 and ev.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(idx)
 
     def leaveEvent(self, _ev):
         self._hover = -1

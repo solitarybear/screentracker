@@ -65,6 +65,18 @@ def test_delete_range_trims_edges(db):
     assert r[1].start == ts(10, 15)
 
 
+def test_delete_range_splits_a_covering_row(db):
+    seed(db)
+    db.delete_range(ts(9, 15), ts(9, 45))
+    code = [(r.start, r.end) for r in db.fetch_activity(ts(9), ts(10)) if r.app == "Code"]
+    assert code == [(ts(9), ts(9, 15)), (ts(9, 45), ts(10))]
+
+
+def test_active_days(db):
+    seed(db)
+    assert db.active_days(date(2026, 3, 1), date(2026, 3, 5)) == {date(2026, 3, 2)}
+
+
 def test_tracker_status(db):
     assert tracker_status(db)["running"] is False
     db.heartbeat("fake", "active")

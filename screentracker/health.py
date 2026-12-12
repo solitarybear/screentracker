@@ -99,7 +99,7 @@ def parse_journal(lines: str) -> tuple[list[ErrorSource], int]:
             msg = bytes(b for b in msg if isinstance(b, int) and 0 <= b < 256).decode("utf-8", "replace")
         ts = int(e.get("__REALTIME_TIMESTAMP", 0) or 0) / 1e6
         counts[name] += 1
-        last[name] = (str(msg).strip().splitlines()[0][:200] if msg else "", ts)
+        last[name] = ((str(msg).strip().splitlines() or [""])[0][:200], ts)
     sources = [ErrorSource(n, c, last[n][0], last[n][1]) for n, c in counts.most_common()]
     return sources, sum(counts.values())
 

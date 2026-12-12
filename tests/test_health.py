@@ -17,6 +17,11 @@ def test_parse_journal_groups_by_program():
         ("bluetoothd", 2, "second", 2.0), ("kernel", 1, "hi", 3.0)]
 
 
+def test_parse_journal_blank_message():
+    sources, total = health.parse_journal(json.dumps({"_COMM": "x", "MESSAGE": "  \n "}))
+    assert (total, sources[0].last_message) == (1, "")
+
+
 def test_recent_crashes(tmp_path, monkeypatch):
     monkeypatch.setattr(health, "CRASH_DIR", tmp_path)
     (tmp_path / "_usr_bin_nautilus.1000.crash").write_text("x")

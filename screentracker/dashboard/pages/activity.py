@@ -5,11 +5,10 @@ from __future__ import annotations
 from datetime import date
 
 from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
-    QDateEdit,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -23,6 +22,7 @@ from PyQt6.QtWidgets import (
 from screentracker.common.timeutil import day_bounds, format_clock, format_duration
 
 from .. import theme
+from ..adw import DatePicker
 from ..widgets import Card, Timeline
 from .base import Page
 from .overview import _icon_button
@@ -37,17 +37,20 @@ class ActivityPage(Page):
         super().__init__(ctx, parent)
         self.day = date.today()
         self.rows: list[dict] = []
-        self.date_edit = QDateEdit()
-        self.date_edit.setCalendarPopup(True)
-        self.date_edit.setDisplayFormat("ddd d MMM yyyy")
-        self.date_edit.setMaximumDate(QDate.currentDate())
+        self.follow_today = True
+        self.date_edit = DatePicker(has_data=ctx.db.active_days)
+        self.date_edit.setAccessibleName("Day shown")
         self.date_edit.setDate(QDate.currentDate())
         self.date_edit.dateChanged.connect(self._date_changed)
-        prev_b, next_b = _icon_button("go-previous", "Previous day"), _icon_button("go-next", "Next day")
-        prev_b.clicked.connect(lambda: self.date_edit.setDate(self.date_edit.date().addDays(-1)))
-        next_b.clicked.connect(lambda: self.date_edit.setDate(self.date_edit.date().addDays(1)))
-        self.header_start.addWidget(prev_b)
-        self.header_start.addWidget(next_b)
+        self.prev_btn, self.next_btn = (_icon_button("go-previous", "Previous day (Alt+Left)"),
+                                      _icon_button("go-next", "Next day (Alt+Right)"))
+        self.prev_btn.clicked.connect(lambda: self.date_edit.setDate(self.date_edit.date().addDays(-1)))
+        self.next_btn.clicked.connect(lambda: self.date_edit.setDate(self.date_edit.date().addDays(1)))
+        self.header_start.addWidget(self.prev_btn)
+        self.header_start.addWidget(self.next_btn)
+        self.today_btn = QPushButton("Back to today")
+        self.today_btn.clicked.connect(lambda: self.show_day(date.today()))
+        self.header.addWidget(self.today_btn)
         self.header.addWidget(self.date_edit)
 
         tl = Card("The day at a glance", subtitle="Hover a block for details; hatched means idle")
@@ -58,7 +61,7 @@ class ActivityPage(Page):
         card = Card()
         tools = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search apps, categories or window titles")
+        self.search.setPlaceholderText("Search apps, categories or window titles (Ctrl+F)")
         self.search.textChanged.connect(self._fill)
         self.hide_idle = QCheckBox("Hide idle")
         self.hide_idle.setChecked(True)
@@ -67,7 +70,7 @@ class ActivityPage(Page):
         self.total_label.setObjectName("Muted")
         self.delete_btn = QPushButton("Delete selected")
         self.delete_btn.setObjectName("Destructive")
-        self.delete_btn.setToolTip("Permanently remove the selected sessions from the database")
+        self.delete_btn.setToolTip("Permanently remove the selected sessions from the database (Delete)")
         self.delete_btn.clicked.connect(self._delete_selected)
         tools.addWidget(self.search, 1)
         tools.addWidget(self.hide_idle)
@@ -84,25 +87,40 @@ class ActivityPage(Page):
         self.table.setShowGrid(False)
         self.table.setWordWrap(False)
         hh = self.table.horizontalHeader()
+        hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for i in range(5):
             hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         self.table.setMinimumHeight(520)
+        QShortcut(QKeySequence.StandardKey.Delete, self.table, activated=self._delete_selected,
+                  context=Qt.ShortcutContext.WidgetShortcut)
         card.add(self.table, 1)
         self.body.addWidget(card, 1)
 
     def _date_changed(self, qd: QDate):
         self.day = qd.toPyDate()
+        self.follow_today = self.day == date.today()
         self.refresh()
 
     def is_live(self) -> bool:
-        return self.day == date.today()
+        return self.follow_today or self.day == date.today()
+
+    def focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
 
     def show_day(self, day: date):
         self.date_edit.setDate(QDate(day.year, day.month, day.day))
 
     def refresh(self):
-        self.date_edit.setMaximumDate(QDate.currentDate())
+        self.date_edit.restyle()
+        if self.follow_today and self.day != date.today():  # the window stayed open past midnight
+            self.day = date.today()
+            self.date_edit.blockSignals(True)
+            self.date_edit.setDate(QDate.currentDate())
+            self.date_edit.blockSignals(False)
+        self.next_btn.setEnabled(self.day < date.today())
+        self.today_btn.setVisible(self.day != date.today())
         start, end = day_bounds(self.day)
         merged: list[dict] = []
         for s in self.ctx.analytics.segments(start, end):

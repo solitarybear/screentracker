@@ -107,7 +107,8 @@ def set_theme(name: str) -> Theme:
 
 def _arrow(direction: str, color: str) -> str:
     """Path of a small chevron SVG in ``color`` (Qt style sheets can only draw arrows from files)."""
-    pts = {"down": "4,6 8,10 12,6", "up": "4,10 8,6 12,10"}[direction]
+    pts = {"down": "4,6 8,10 12,6", "up": "4,10 8,6 12,10", "left": "10,4 6,8 10,12",
+           "right": "6,4 10,8 6,12"}[direction]
     f = Path(tempfile.gettempdir()) / f"screentracker-{direction}-{color.lstrip('#')}.svg"
     if not f.exists():
         f.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><polyline points="{pts}" '
@@ -118,6 +119,7 @@ def _arrow(direction: str, color: str) -> str:
 
 def stylesheet(t: Theme) -> str:
     down, up = _arrow("down", t.muted), _arrow("up", t.muted)
+    left, right = _arrow("left", t.text), _arrow("right", t.text)
     return f"""
 * {{ font-family: {FONT_STACK}; font-size: 14px; color: {t.text}; }}
 QMainWindow, QWidget#Root, QWidget#Page, QWidget#Clamp {{ background: {t.window}; }}
@@ -210,6 +212,28 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QToolTip {{ background: {t.card}; color: {t.text}; border: 1px solid {t.line}; padding: 7px; border-radius: 6px; }}
 QProgressBar {{ background: {t.hover}; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; color: transparent; }}
 QProgressBar::chunk {{ background: {t.accent}; border-radius: 4px; }}
+
+QCalendarWidget {{ background: {t.card}; }}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{
+    background: {t.card}; border-bottom: 1px solid {t.line}; padding: 6px 6px;
+}}
+QCalendarWidget QToolButton {{
+    background: transparent; border: none; border-radius: 6px; padding: 5px 8px;
+    font-weight: 700; font-size: 14px; color: {t.text};
+}}
+QCalendarWidget QToolButton:hover {{ background: {t.hover}; }}
+QCalendarWidget QToolButton::menu-indicator {{ image: none; width: 0; }}
+QCalendarWidget QToolButton#qt_calendar_prevmonth {{ qproperty-icon: url({left}); min-width: 28px; }}
+QCalendarWidget QToolButton#qt_calendar_nextmonth {{ qproperty-icon: url({right}); min-width: 28px; }}
+QCalendarWidget QSpinBox {{ min-width: 64px; font-weight: 700; padding: 2px 4px; }}
+QCalendarWidget QTableView {{
+    background: {t.card}; border: none; outline: 0; alternate-background-color: {t.card};
+    selection-background-color: {t.accent}; selection-color: {t.on_accent};
+}}
+QCalendarWidget QTableView::item {{ padding: 0; border: none; border-radius: 6px; }}
+QCalendarWidget QTableView::item:hover {{ background: {t.hover}; }}
+QCalendarWidget QTableView::item:selected {{ background: {t.accent}; color: {t.on_accent}; }}
+QCalendarWidget QTableView:disabled {{ color: {t.faint}; }}
 QMenu {{ background: {t.card}; border: 1px solid {t.line}; padding: 4px; }}
 QMenu::item {{ padding: 6px 18px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {t.hover}; }}

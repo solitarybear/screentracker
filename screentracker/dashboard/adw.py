@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import configparser
 import os
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
-from PyQt6.QtCore import QPropertyAnimation, QRectF, QSize, Qt, pyqtProperty
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import QDate, QPropertyAnimation, QRectF, QSize, Qt, pyqtProperty
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap, QTextCharFormat
 from PyQt6.QtWidgets import (
     QAbstractButton,
+    QCalendarWidget,
+    QDateEdit,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -178,6 +182,58 @@ class Switch(QAbstractButton):
             p.setPen(QColor(t.accent))
             p.drawRoundedRect(QRectF(0.5, 0.5, 47, 25), 13, 13)
         p.end()
+
+
+# --------------------------------------------------------------- date picker
+def _char_format(color: str, bold: bool = False) -> QTextCharFormat:
+    f = QTextCharFormat()
+    f.setForeground(QColor(color))
+    if bold:
+        f.setFontWeight(700)
+    return f
+
+
+class DatePicker(QDateEdit):
+    """A date field with a themed pop-up calendar: no week numbers, today marked, future days
+    greyed out, and (given ``has_data``) the days with recorded activity in full colour."""
+
+    def __init__(self, display_format: str = "ddd d MMM yyyy",
+                 has_data: Callable[[date, date], set[date]] | None = None, parent=None):
+        super().__init__(parent)
+        self.has_data = has_data
+        self.setCalendarPopup(True)
+        self.setDisplayFormat(display_format)
+        cal = self.calendarWidget()
+        cal.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
+        cal.setHorizontalHeaderFormat(QCalendarWidget.HorizontalHeaderFormat.ShortDayNames)
+        cal.setGridVisible(False)
+        cal.setMinimumSize(320, 280)
+        cal.currentPageChanged.connect(lambda *_: self.mark_days())
+        self.restyle()
+
+    def restyle(self) -> None:
+        """Re-apply theme colours and move "today" (call after a theme change or past midnight)."""
+        self.setMaximumDate(QDate.currentDate())
+        self.calendarWidget().setHeaderTextFormat(_char_format(theme.current().muted, bold=True))
+        self.mark_days()
+
+    def mark_days(self) -> None:
+        t = theme.current()
+        cal = self.calendarWidget()
+        cal.setDateTextFormat(QDate(), QTextCharFormat())  # a null date clears every per-day format
+        base = _char_format(t.faint if self.has_data else t.text)
+        for day in Qt.DayOfWeek:  # also replaces Qt's red weekends
+            cal.setWeekdayTextFormat(day, base)
+        if self.has_data:
+            first = date(cal.yearShown(), cal.monthShown(), 1) - timedelta(days=7)
+            try:
+                days = self.has_data(first, first + timedelta(days=50))
+            except Exception:  # a hint only; never break the picker
+                days = set()
+            for d in days:
+                cal.setDateTextFormat(QDate(d.year, d.month, d.day), _char_format(t.text, bold=True))
+        today = QDate.currentDate()
+        cal.setDateTextFormat(today, _char_format(t.accent, bold=True))
 
 
 # ------------------------------------------------------------ boxed lists

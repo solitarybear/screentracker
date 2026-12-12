@@ -39,6 +39,8 @@ def _table(cols: list[str]) -> QTableWidget:
     t = QTableWidget(0, len(cols))
     t.setHorizontalHeaderLabels(cols)
     t.verticalHeader().setVisible(False)
+    t.verticalHeader().setDefaultSectionSize(46)  # room for the drop-downs and buttons in the cells
+    t.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     t.setShowGrid(False)
     t.setAlternatingRowColors(True)
@@ -158,8 +160,11 @@ class CategoriesPage(Page):
             kind.setCurrentText(meta.get("type", "neutral"))
             kind.currentTextChanged.connect(lambda v, n=name: self._set_cat(n, type=v))
             self.cat_table.setCellWidget(i, 1, kind)
-            col = QPushButton(meta.get("color", "#999999"))
-            col.setStyleSheet(f"background:{meta.get('color')}; color: white; border:none; font-weight:600;")
+            hex_ = meta.get("color", "#999999")
+            col = QPushButton(hex_)
+            ink = "#1E1E1E" if QColor(hex_).lightnessF() > 0.6 else "#FFFFFF"
+            col.setStyleSheet(f"background:{hex_}; color:{ink}; border:none; font-weight:600;")
+            col.setAccessibleName(f"Colour for {name}")
             col.clicked.connect(lambda _=False, n=name: self._pick_color(n))
             self.cat_table.setCellWidget(i, 2, col)
             if name != UNCATEGORIZED:
@@ -278,8 +283,11 @@ class CategoriesPage(Page):
             self.rules_table.removeRow(r)
 
     def _move_rule(self, delta: int):
-        row = self.rules_table.currentRow()
         rules = self._collect_rules()
+        if len(rules) != self.rules_table.rowCount():  # rows without a pattern would shift the indexes
+            QMessageBox.information(self, "Move rule", "Give every rule a pattern, or remove the empty ones, first.")
+            return
+        row = self.rules_table.currentRow()
         new = row + delta
         if row < 0 or not (0 <= new < len(rules)):
             return

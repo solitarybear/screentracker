@@ -11,7 +11,6 @@ from PyQt6.QtCore import QDate, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QComboBox,
-    QDateEdit,
     QFileDialog,
     QLabel,
     QMessageBox,
@@ -27,7 +26,7 @@ from screentracker.export.exporters import default_export_name, export_report
 from screentracker.paths import data_root, export_path
 from screentracker.version import APP_NAME, __version__
 
-from ..adw import ActionRow, PrefGroup, Switch, symbolic
+from ..adw import ActionRow, DatePicker, PrefGroup, Switch, symbolic
 from .base import Page
 
 
@@ -93,11 +92,9 @@ class SettingsPage(Page):
 
         # export
         ex = PrefGroup("Export", "Save a report or your raw data as a file")
-        self.ex_from = QDateEdit()
-        self.ex_to = QDateEdit()
+        self.ex_from = DatePicker("d MMM yyyy", ctx.db.active_days)
+        self.ex_to = DatePicker("d MMM yyyy", ctx.db.active_days)
         for d, name in ((self.ex_from, "Export from"), (self.ex_to, "Export to")):
-            d.setCalendarPopup(True)
-            d.setDisplayFormat("d MMM yyyy")
             d.setAccessibleName(name)
         self.ex_from.setDate(QDate.currentDate().addDays(-6))
         self.ex_to.setDate(QDate.currentDate())
@@ -277,4 +274,5 @@ class SettingsPage(Page):
             self.r_ext.set(value="Installed" if ext else "Not installed", tone="good" if ext else "bad")
         svc = installer.SERVICE_FILE.exists()
         self.r_svc.set(value="On" if svc else "Off", tone="good" if svc else None)
-        self.ex_to.setMaximumDate(QDate.currentDate())
+        self.ex_from.restyle()
+        self.ex_to.restyle()

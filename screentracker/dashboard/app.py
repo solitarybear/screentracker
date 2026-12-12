@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import sys
+from datetime import date
 
-from PyQt6.QtCore import QSize, Qt, QTimer
-from PyQt6.QtGui import QIcon
+from PyQt6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PyQt6.QtGui import QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
+    QAbstractScrollArea,
+    QAbstractSpinBox,
     QApplication,
     QButtonGroup,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -25,7 +29,7 @@ from screentracker.paths import RESOURCES_DIR
 from screentracker.version import APP_NAME
 
 from . import theme
-from .adw import symbolic
+from .adw import DatePicker, symbolic
 from .csd import HeaderDrag, ResizeGrips, WindowButtons
 from .context import Context
 from .pages.activity import ActivityPage
@@ -38,6 +42,25 @@ from .pages.trends import TrendsPage
 
 REFRESH_MS = 30_000
 STATUS_MS = 5_000
+
+
+class WheelGuard(QObject):
+    """The mouse wheel over a number box or drop-down scrolls the page unless that field has focus;
+    otherwise scrolling a page silently changed settings, limits and app categories."""
+
+    TYPES = (QAbstractSpinBox, QComboBox)
+
+    def eventFilter(self, obj, ev):  # noqa: N802 - Qt API
+        if ev.type() == QEvent.Type.Polish and isinstance(obj, self.TYPES):
+            obj.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # no focus (and no edit) from the wheel
+        elif ev.type() == QEvent.Type.Wheel and isinstance(obj, self.TYPES) and not obj.hasFocus():
+            area = obj.parentWidget()
+            while area is not None and not isinstance(area, QAbstractScrollArea):
+                area = area.parentWidget()
+            if area is not None:
+                QApplication.sendEvent(area.verticalScrollBar(), ev)
+            return True
+        return False
 
 
 class MainWindow(QMainWindow):
@@ -118,16 +141,18 @@ class MainWindow(QMainWindow):
         self.status_text.setWordWrap(True)
         st = QHBoxLayout()
         st.setContentsMargins(20, 0, 16, 0)
+        st.setSpacing(8)
         st.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignTop)
         st.addWidget(self.status_text, 1)
         sl.addLayout(st)
         self.today_lbl = QLabel("")
         self.today_lbl.setObjectName("Faint")
-        self.today_lbl.setContentsMargins(38, 2, 16, 0)
+        self.today_lbl.setContentsMargins(40, 2, 16, 0)
         sl.addWidget(self.today_lbl)
         sl.addSpacing(12)
         off = QHBoxLayout()
         off.setContentsMargins(20, 0, 16, 0)
+        off.setSpacing(8)
         self.offline_icon = QLabel()
         self.offline_text = QLabel("Works offline. Your data never leaves this computer.")
         self.offline_text.setObjectName("Faint")
@@ -149,9 +174,40 @@ class MainWindow(QMainWindow):
         self.status_timer = QTimer(self)
         self.status_timer.timeout.connect(self.update_status)
         self.status_timer.start(STATUS_MS)
+        self._shortcuts()
         self.nav.button(0).setChecked(True)
         self.show_page(0)
         self.update_status()
+
+    def _shortcuts(self):
+        def key(seq, fn):
+            QShortcut(QKeySequence(seq), self, activated=fn)
+
+        for i in range(len(self.pages)):
+            key(f"Ctrl+{i + 1}", lambda idx=i: self.show_page(idx))
+        key("Alt+Left", lambda: self._click("prev_btn"))
+        key("Alt+Right", lambda: self._click("next_btn"))
+        key("Alt+Home", lambda: self._click("today_btn"))
+        key("F5", lambda: self._safe_refresh(self.current_page()))
+        key("Ctrl+R", lambda: self._safe_refresh(self.current_page()))
+        key("Ctrl+F", self._find)
+        key("Ctrl+W", self.close)
+        key("Ctrl+Q", self.close)
+
+    def _click(self, name: str):
+        b = getattr(self.current_page(), name, None)
+        if b is not None and b.isEnabled() and b.isVisible():
+            b.click()
+
+    def _find(self):
+        idx = next(i for i, (_n, p) in enumerate(self.pages) if isinstance(p, ActivityPage))
+        self.show_page(idx)
+        self.pages[idx][1].focus_search()
+
+    def open_day(self, day: date):
+        """Show one day on the Today page (from a click on a chart)."""
+        self.show_page(0)
+        self.pages[0][1].set_day(day)
 
     # ------------------------------------------------------------- window
     def resizeEvent(self, ev):  # noqa: N802 - Qt API
@@ -232,6 +288,8 @@ class MainWindow(QMainWindow):
     def apply_theme(self, name: str):
         t = theme.set_theme(name)
         QApplication.instance().setStyleSheet(theme.stylesheet(t))
+        for picker in self.findChildren(DatePicker):
+            picker.restyle()
         self._paint_icons()
         self._safe_refresh(self.current_page())
         self.update_status()
@@ -247,6 +305,8 @@ def run_dashboard() -> int:
     ctx = Context()
     t = theme.set_theme(ctx.settings.get("theme", "system"))
     app.setStyleSheet(theme.stylesheet(t))
+    guard = WheelGuard(app)
+    app.installEventFilter(guard)
     win = MainWindow(ctx)
     win.show()
     return app.exec()

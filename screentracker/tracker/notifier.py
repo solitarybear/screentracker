@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from collections import deque
 
 from loguru import logger
 
@@ -12,7 +13,7 @@ class Notifier:
     def __init__(self, enabled: bool = True):
         self.enabled = enabled
         self._cmd = shutil.which("notify-send")
-        self.sent: list[tuple[str, str]] = []  # kept for tests / debugging
+        self.sent: deque[tuple[str, str]] = deque(maxlen=100)  # recent ones, for tests / debugging
 
     def send(self, title: str, body: str, urgency: str = "normal") -> None:
         self.sent.append((title, body))
