@@ -69,8 +69,12 @@ _current = DARK
 
 
 def _gsetting(key: str) -> str:
+    return _gsetting_ns("org.gnome.desktop.interface", key)
+
+
+def _gsetting_ns(schema: str, key: str) -> str:
     try:
-        out = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
+        out = subprocess.run(["gsettings", "get", schema, key],
                              capture_output=True, text=True, timeout=2).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -129,7 +133,8 @@ QPushButton#Nav:hover {{ background: {t.hover}; }}
 QPushButton#Nav:checked {{ background: {t.hover}; font-weight: 700; }}
 QPushButton#Nav:focus {{ outline: none; }}
 
-QFrame#HeaderBar {{ background: {t.window}; border: none; border-bottom: 1px solid {t.line}; }}
+QFrame#HeaderBar {{ background: {t.window}; border: none; }}
+QFrame#SidebarHeader {{ background: transparent; border: none; }}
 QLabel#HeaderTitle {{ font-weight: 700; font-size: 15px; }}
 
 QFrame#BoxedList {{ background: {t.card}; border: 1px solid {t.line}; border-radius: 12px; }}
@@ -160,6 +165,8 @@ QPushButton#Suggested:hover {{ background: {t.accent}; }}
 QPushButton#Destructive {{ color: {t.bad}; }}
 QPushButton#Flat {{ background: transparent; }}
 QPushButton#Flat:hover {{ background: {t.hover}; }}
+QPushButton#WinButton {{ background: {t.hover}; border-radius: 13px; padding: 0; border: none; }}
+QPushButton#WinButton:hover {{ background: {t.line}; }}
 QPushButton#Seg {{ border-radius: 8px; padding: 6px 12px; background: transparent; }}
 QPushButton#Seg:checked {{ background: {t.hover}; font-weight: 700; }}
 

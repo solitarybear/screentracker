@@ -26,6 +26,7 @@ from screentracker.version import APP_NAME
 
 from . import theme
 from .adw import symbolic
+from .csd import HeaderDrag, ResizeGrips, WindowButtons
 from .context import Context
 from .pages.activity import ActivityPage
 from .pages.categories import CategoriesPage
@@ -46,6 +47,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.resize(1320, 900)
         self.setMinimumSize(QSize(1040, 700))
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)  # GNOME style: our header bar is the title bar
+        self._drag = HeaderDrag(self)
         root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
@@ -61,13 +64,14 @@ class MainWindow(QMainWindow):
         sl.setContentsMargins(0, 0, 0, 14)
         sl.setSpacing(0)
         top = QFrame()
-        top.setObjectName("HeaderBar")
+        top.setObjectName("SidebarHeader")
         top.setFixedHeight(52)
         tl = QHBoxLayout(top)
-        tl.setContentsMargins(18, 0, 12, 0)
+        tl.setContentsMargins(12, 0, 12, 0)
         brand = QLabel(APP_NAME)
         brand.setObjectName("SidebarTitle")
-        tl.addWidget(brand)
+        tl.addWidget(brand, 1, Qt.AlignmentFlag.AlignCenter)
+        top.installEventFilter(self._drag)
         sl.addWidget(top)
         sl.addSpacing(8)
 
@@ -100,6 +104,12 @@ class MainWindow(QMainWindow):
             row.addWidget(b)
             sl.addLayout(row)
         self.pages = [(name, page) for name, _icon, page in self.pages]
+        self.win_buttons = []
+        for _name, page in self.pages:
+            page.header_bar.installEventFilter(self._drag)
+            wb = WindowButtons(self)
+            page.window_slot.addWidget(wb)
+            self.win_buttons.append(wb)
         sl.addStretch()
 
         # tracker status and the offline promise
@@ -129,6 +139,7 @@ class MainWindow(QMainWindow):
 
         lay.addWidget(side)
         lay.addWidget(self.stack, 1)
+        self.grips = ResizeGrips(self)
 
         ctx.settings_changed.connect(self._on_settings_changed)
         ctx.data_changed.connect(self._on_data_changed)
@@ -141,6 +152,18 @@ class MainWindow(QMainWindow):
         self.nav.button(0).setChecked(True)
         self.show_page(0)
         self.update_status()
+
+    # ------------------------------------------------------------- window
+    def resizeEvent(self, ev):  # noqa: N802 - Qt API
+        super().resizeEvent(ev)
+        self.grips.place()
+
+    def changeEvent(self, ev):  # noqa: N802 - Qt API
+        super().changeEvent(ev)
+        if ev.type() == ev.Type.WindowStateChange:
+            self.grips.place()
+            for wb in self.win_buttons:
+                wb.repaint_icons()
 
     # -------------------------------------------------------------- pages
     def current_page(self):
@@ -202,6 +225,8 @@ class MainWindow(QMainWindow):
     def _paint_icons(self):
         for b, icon in self._nav_icons:
             b.setIcon(symbolic(icon))
+        for wb in getattr(self, "win_buttons", []):
+            wb.repaint_icons()
         self.offline_icon.setPixmap(symbolic("network-offline", theme.current().muted).pixmap(QSize(14, 14)))
 
     def apply_theme(self, name: str):

@@ -41,6 +41,10 @@ class Page(QWidget):
         grid.addWidget(start, 0, 0, Qt.AlignmentFlag.AlignLeft)
         grid.addWidget(self.h1, 0, 1, Qt.AlignmentFlag.AlignCenter)
         grid.addWidget(end, 0, 2, Qt.AlignmentFlag.AlignRight)
+        self.header_bar = bar
+        self.window_slot = QHBoxLayout()  # the main window puts its buttons here
+        self.window_slot.setContentsMargins(0, 0, 0, 0)
+        grid.addLayout(self.window_slot, 0, 3)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(2, 1)
         outer.addWidget(bar)
