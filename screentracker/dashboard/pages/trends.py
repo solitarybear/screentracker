@@ -5,12 +5,10 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, timedelta
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout
-
 from screentracker.common.timeutil import format_duration
 
-from ..widgets import BarDatum, Card, CategoryBar, Figure, Segmented, StackedBarChart, UsageList
+from ..adw import ActionRow, PrefGroup, app_icon, symbolic, usage_row
+from ..widgets import BarDatum, CategoryBar, Segmented, StackedBarChart
 from .base import Page
 
 
@@ -24,47 +22,32 @@ class TrendsPage(Page):
         self.range_sel.changed.connect(self._set_days)
         self.header.addWidget(self.range_sel)
 
-        figs = Card(hero=True)
-        cards = QHBoxLayout()
-        cards.setSpacing(28)
-        self.c_avg = Figure("a day on average")
-        self.c_total = Figure("active in total")
-        self.c_prod = Figure("productive")
-        self.c_best = Figure("best focus day")
-        self.c_top = Figure("most used app")
-        for c in (self.c_avg, self.c_total, self.c_prod, self.c_best, self.c_top):
-            cards.addWidget(c, 1, Qt.AlignmentFlag.AlignTop)
-        figs.lay.addLayout(cards)
-        self.body.addWidget(figs)
+        self.summary = PrefGroup()
+        self.r_avg = self.summary.add(ActionRow("Active a day, on average", icon=symbolic("today")))
+        self.r_total = self.summary.add(ActionRow("Active in total", icon=symbolic("computer")))
+        self.r_prod = self.summary.add(ActionRow("Productive share", icon=symbolic("starred")))
+        self.r_goal = self.summary.add(ActionRow("Days at your focus goal", icon=symbolic("speedometer")))
+        self.r_best = self.summary.add(ActionRow("Best focus day", icon=symbolic("month")))
+        self.body.addWidget(self.summary)
 
-        daily = Card("Each day", subtitle="Active time by category; the dashed line is your focus goal")
-        self.daily = StackedBarChart(min_height=260, unit="hours")
-        daily.add(self.daily)
+        daily = PrefGroup("Each day", "Active time by category. The dashed line is your focus goal.")
+        self.daily = daily.add_content(StackedBarChart(min_height=260, unit="hours"))
         self.body.addWidget(daily)
 
-        cat = Card("Where the time went")
-        self.cats = CategoryBar()
-        cat.add(self.cats)
+        cat = PrefGroup("Categories", "Active time in each category over the period")
+        self.cats = cat.add_content(CategoryBar())
         self.body.addWidget(cat)
 
-        prof = Card("Your average day", subtitle="Active minutes per hour")
-        self.profile = StackedBarChart(min_height=210, unit="minutes")
-        prof.add(self.profile)
+        prof = PrefGroup("Your average day", "Active minutes in each hour, averaged over days you used the computer")
+        self.profile = prof.add_content(StackedBarChart(min_height=210, unit="minutes"))
         self.body.addWidget(prof)
 
-        row = QHBoxLayout()
-        row.setSpacing(16)
-        wd = Card("By weekday", subtitle="Average active time")
-        self.weekday = StackedBarChart(min_height=260, unit="hours")
-        wd.add(self.weekday)
-        wd.lay.addStretch()
-        apps = Card("Apps", subtitle="Focused time in this period")
-        self.apps = UsageList(max_rows=10)
-        apps.add(self.apps)
-        apps.lay.addStretch()
-        row.addWidget(wd, 2)
-        row.addWidget(apps, 3)
-        self.body.addLayout(row)
+        wd = PrefGroup("By weekday", "Average active time on each day of the week")
+        self.weekday = wd.add_content(StackedBarChart(min_height=220, unit="hours"))
+        self.body.addWidget(wd)
+
+        self.apps = PrefGroup("Apps", "Time in front of you over the period")
+        self.body.addWidget(self.apps)
         self.body.addStretch()
 
     def _set_days(self, n):
@@ -83,30 +66,35 @@ class TrendsPage(Page):
         ps = an.summary(prev_first, prev_last)
         totals = an.daily_totals(first, last)
 
-        self.c_total.set(format_duration(s.active), f"plus {format_duration(s.idle)} idle")
-        avg_sub, tone = " ", None
+        self.r_total.set(subtitle=f"Plus {format_duration(s.idle)} idle", value=format_duration(s.active),
+                         strong=True)
+        avg_sub = ""
         if ps.daily_average > 60:
             diff = s.daily_average - ps.daily_average
-            avg_sub = (f"{abs(100 * diff / ps.daily_average):.0f}% {'more' if diff >= 0 else 'less'} than "
-                       f"the {self.days} days before")
-        self.c_avg.set(format_duration(s.daily_average), avg_sub, tone)
+            pct = abs(100 * diff / ps.daily_average)
+            avg_sub = (f"About the same as the {self.days} days before" if pct < 1 else
+                       f"{pct:.0f}% {'more' if diff >= 0 else 'less'} than the {self.days} days before")
+        self.r_avg.set(subtitle=avg_sub, value=format_duration(s.daily_average), strong=True)
         if ps.active > 600:
             d = s.productive_share - ps.productive_share
-            self.c_prod.set(f"{s.productive_share:.0f}%",
-                            f"{abs(d):.0f} points {'up' if d >= 0 else 'down'} on the period before",
-                            "good" if d >= 0 else "bad")
+            self.r_prod.set(subtitle=f"{abs(d):.0f} points {'up' if d >= 0 else 'down'} on the {self.days} days before",
+                            value=f"{s.productive_share:.0f}%", tone="good" if d >= 0 else "bad")
         else:
-            self.c_prod.set(f"{s.productive_share:.0f}%", f"{s.distracting_share:.0f}% distracting")
+            self.r_prod.set(subtitle=f"{s.distracting_share:.0f}% went to distracting apps",
+                            value=f"{s.productive_share:.0f}%", strong=True)
+        goal = int(self.ctx.settings.get("daily_goal_minutes") or 0) * 60
+        self.r_goal.setVisible(bool(goal))
+        if goal:
+            met = sum(1 for d in totals if d.productive >= goal)
+            self.r_goal.set(subtitle=f"Goal: {format_duration(goal)} of productive work a day",
+                            value=f"{met} of {len(totals)}", strong=True)
         best = max(totals, key=lambda d: d.productive, default=None)
         if best and best.productive > 0:
-            self.c_best.set(best.day.strftime("%a %-d %b"), f"{format_duration(best.productive)} productive")
+            self.r_best.set(subtitle=f"{format_duration(best.productive)} of productive work",
+                            value=best.day.strftime("%a %-d %b"), strong=True)
         else:
-            self.c_best.set("–", " ")
+            self.r_best.set(subtitle="", value="–")
         apps = an.by_app(first, last)
-        if apps:
-            self.c_top.set(apps[0].app, f"{apps[0].share:.0f}% of your active time")
-        else:
-            self.c_top.set("–", " ")
 
         cat_order = [c.category for c in an.by_category(first, last)]
         bars = []
@@ -114,7 +102,6 @@ class TrendsPage(Page):
             parts = [(c, d.by_category.get(c, 0.0), an.cat.color(c)) for c in cat_order]
             label = d.day.strftime("%a") if self.days <= 7 else d.day.strftime("%d")
             bars.append(BarDatum(label, parts, d.day.strftime("%A %d %b"), highlight=d.day == last))
-        goal = int(self.ctx.settings.get("daily_goal_minutes") or 0) * 60
         self.daily.set_data(bars, label_every=1 if self.days <= 14 else 3 if self.days <= 30 else 10,
                             goal_line=goal or None)
 
@@ -146,10 +133,12 @@ class TrendsPage(Page):
         self.cats.set_data([(c.category, c.seconds, c.color) for c in cats])
 
         days = max(1, s.days_with_data)
-        self.apps.set_rows([
-            (a.app, f"{a.category}, about {format_duration(a.seconds / days)} a day", a.seconds, a.color, "")
-            for a in apps[:10]
-        ])
+        self.apps.clear()
+        top = apps[0].seconds if apps else 1
+        for a in apps[:10]:
+            self.apps.add(usage_row(a.app, f"{a.category} · about {format_duration(a.seconds / days)} a day",
+                                    a.seconds, a.seconds / top, a.color, app_icon(a.app)))
+        self.apps.setVisible(bool(apps))
         sums: dict[int, list[float]] = defaultdict(list)
         weekday_cats: dict[int, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         for d in totals:

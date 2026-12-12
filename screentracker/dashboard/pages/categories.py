@@ -131,7 +131,7 @@ class CategoriesPage(Page):
         card = Card()
         tools = QHBoxLayout()
         add = QPushButton("+ Add category")
-        add.setObjectName("Primary")
+        add.setObjectName("Suggested")
         add.clicked.connect(self._add_category)
         tools.addWidget(QLabel("Click a colour to change it."))
         tools.addStretch()
@@ -164,7 +164,7 @@ class CategoriesPage(Page):
             self.cat_table.setCellWidget(i, 2, col)
             if name != UNCATEGORIZED:
                 rm = QPushButton("Delete")
-                rm.setObjectName("Danger")
+                rm.setObjectName("Destructive")
                 rm.clicked.connect(lambda _=False, n=name: self._delete_category(n))
                 self.cat_table.setCellWidget(i, 3, rm)
             else:
@@ -222,7 +222,7 @@ class CategoriesPage(Page):
             tools.addWidget(b)
         tools.addStretch()
         self.save_rules_btn = QPushButton("Save rules")
-        self.save_rules_btn.setObjectName("Primary")
+        self.save_rules_btn.setObjectName("Suggested")
         self.save_rules_btn.clicked.connect(self._save_rules)
         tools.addWidget(self.save_rules_btn)
         card.lay.addLayout(tools)

@@ -5,7 +5,12 @@ It records which app/window you actually use, separates *active* time from *idle
 categorises everything as productive / neutral / distracting, and shows it in a fast
 desktop dashboard. It can also nudge you with break reminders, daily limits and a focus goal.
 
-![Overview](docs/screenshots/overview.png)
+![Today page](docs/screenshots/overview.png)
+
+**It never touches the internet.** ScreenTracker has no network code at all, and the background
+tracker runs under a systemd rule (`RestrictAddressFamilies=AF_UNIX`) that makes the kernel refuse
+any network connection from it. Everything it records stays in one SQLite file on your computer.
+A test (`tests/test_offline.py`) fails the build if network code is ever added.
 
 ## Features
 
@@ -16,12 +21,17 @@ desktop dashboard. It can also nudge you with break reminders, daily limits and 
 - **Categories**: about 200 built-in rules (VS Code → Development, Steam → Games, …). Browser tabs are
   refined by title (YouTube → Entertainment, GitHub → Development, Google Docs → Productivity).
   Re-assign any app with one click; changes apply to all past data.
-- **Dashboard** (PyQt6, dark/light):
-  - *Today*: a 24-hour day dial (hover any arc to see what you were doing), key figures, focus goal,
-    hour-by-hour chart, categories, top apps and websites. Browse back to any earlier day.
+- **Dashboard** (PyQt6), laid out like Ubuntu Settings. It follows your Ubuntu light/dark style and
+  accent colour, and shows each app with its real icon:
+  - *Today*: active time and how it splits into productive, neutral and distracting, focus goal,
+    longest stretch on one thing, app switches, insights, hour-by-hour chart, categories, apps and
+    websites. Browse back to any earlier day.
   - *Trends*: 7/14/30/90-day stacked chart, comparison with the previous period, average day and weekday patterns.
   - *Activity log*: a timeline of the day and a searchable list of every session; delete sessions you don't want kept.
-  - *Categories*, *Goals & limits*, *Settings*.
+  - *System health*: failed system services, program crashes from the last 7 days, the programs
+    logging the most errors since startup, and ScreenTracker's own warnings. All read locally from
+    the systemd journal and `/var/crash`.
+  - *Categories*, *Goals & limits*, *Settings* (including proof that the tracker is cut off from the network).
 - **Focus blocks**: start a 25, 50 or 90 minute block from the Today page or `screentracker focus 25`.
   Open a distracting app during the block and you get a nudge (at most every 2 minutes); when it ends
   you get a recap of how much of it went to productive work.
@@ -87,7 +97,7 @@ Service logs: `journalctl --user -u screentracker -f` and `~/.local/share/Screen
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest            # 35 tests: tracker logic, analytics, config, exports, GUI smoke test
+.venv/bin/pytest            # 40 tests: tracker logic, analytics, config, exports, GUI smoke test
 .venv/bin/ruff check screentracker tests
 ```
 

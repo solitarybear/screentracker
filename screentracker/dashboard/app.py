@@ -22,13 +22,15 @@ from PyQt6.QtWidgets import (
 from screentracker.analytics.engine import tracker_status
 from screentracker.common.timeutil import format_duration
 from screentracker.paths import RESOURCES_DIR
-from screentracker.version import APP_NAME, __version__
+from screentracker.version import APP_NAME
 
 from . import theme
+from .adw import symbolic
 from .context import Context
 from .pages.activity import ActivityPage
 from .pages.categories import CategoriesPage
 from .pages.goals import GoalsPage
+from .pages.health import HealthPage
 from .pages.overview import OverviewPage
 from .pages.settings import SettingsPage
 from .pages.trends import TrendsPage
@@ -51,51 +53,59 @@ class MainWindow(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
-        # sidebar
+        # sidebar, laid out like Ubuntu Settings
         side = QFrame()
-        side.setObjectName("Rail")
-        side.setFixedWidth(212)
+        side.setObjectName("Sidebar")
+        side.setFixedWidth(236)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(0, 24, 0, 18)
-        sl.setSpacing(2)
-        brand = QLabel("ScreenTracker")
-        brand.setObjectName("Brand")
-        sub = QLabel(f"Offline, version {__version__}")
-        sub.setObjectName("BrandSub")
-        sub.setWordWrap(True)
-        for w in (brand, sub):
-            w.setContentsMargins(20, 0, 16, 0)
-            sl.addWidget(w)
-        sl.addSpacing(26)
+        sl.setContentsMargins(0, 0, 0, 14)
+        sl.setSpacing(0)
+        top = QFrame()
+        top.setObjectName("HeaderBar")
+        top.setFixedHeight(52)
+        tl = QHBoxLayout(top)
+        tl.setContentsMargins(18, 0, 12, 0)
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("SidebarTitle")
+        tl.addWidget(brand)
+        sl.addWidget(top)
+        sl.addSpacing(8)
 
         self.stack = QStackedWidget()
         self.pages = [
-            ("Today", OverviewPage(ctx)),
-            ("Trends", TrendsPage(ctx)),
-            ("Activity log", ActivityPage(ctx)),
-            ("Categories", CategoriesPage(ctx)),
-            ("Goals & limits", GoalsPage(ctx)),
-            ("Settings", SettingsPage(ctx)),
+            ("Today", "today", OverviewPage(ctx)),
+            ("Trends", "month", TrendsPage(ctx)),
+            ("Activity log", "view-list", ActivityPage(ctx)),
+            ("Categories", "tag", CategoriesPage(ctx)),
+            ("Goals & limits", "speedometer", GoalsPage(ctx)),
+            ("System health", "utilities-system-monitor", HealthPage(ctx)),
+            ("Settings", "emblem-system", SettingsPage(ctx)),
         ]
         self.nav = QButtonGroup(self)
         self.nav.setExclusive(True)
-        for i, (name, page) in enumerate(self.pages):
+        self._nav_icons = []
+        for i, (name, icon, page) in enumerate(self.pages):
             self.stack.addWidget(page)
-            b = QPushButton(f"  {name.replace('&', '&&')}")
+            b = QPushButton(f" {name.replace('&', '&&')}")
             b.setObjectName("Nav")
             b.setCheckable(True)
+            b.setIconSize(QSize(16, 16))
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _=False, idx=i: self.show_page(idx))
             self.nav.addButton(b, i)
-            sl.addWidget(b)
+            self._nav_icons.append((b, icon))
+            row = QHBoxLayout()
+            row.setContentsMargins(8, 1, 8, 1)
+            row.addWidget(b)
+            sl.addLayout(row)
+        self.pages = [(name, page) for name, _icon, page in self.pages]
         sl.addStretch()
 
-        # tracker status
+        # tracker status and the offline promise
         self.status_dot = QLabel("●")
         self.status_text = QLabel("")
         self.status_text.setWordWrap(True)
-        self.status_text.setObjectName("Muted")
         st = QHBoxLayout()
         st.setContentsMargins(20, 0, 16, 0)
         st.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignTop)
@@ -103,8 +113,19 @@ class MainWindow(QMainWindow):
         sl.addLayout(st)
         self.today_lbl = QLabel("")
         self.today_lbl.setObjectName("Faint")
-        self.today_lbl.setContentsMargins(20, 4, 16, 0)
+        self.today_lbl.setContentsMargins(38, 2, 16, 0)
         sl.addWidget(self.today_lbl)
+        sl.addSpacing(12)
+        off = QHBoxLayout()
+        off.setContentsMargins(20, 0, 16, 0)
+        self.offline_icon = QLabel()
+        self.offline_text = QLabel("Works offline. Your data never leaves this computer.")
+        self.offline_text.setObjectName("Faint")
+        self.offline_text.setWordWrap(True)
+        off.addWidget(self.offline_icon, 0, Qt.AlignmentFlag.AlignTop)
+        off.addWidget(self.offline_text, 1)
+        sl.addLayout(off)
+        self._paint_icons()
 
         lay.addWidget(side)
         lay.addWidget(self.stack, 1)
@@ -162,14 +183,14 @@ class MainWindow(QMainWindow):
         if st["running"]:
             state = {"active": "Tracking", "idle": "Tracking, you're idle", "locked": "Paused while locked",
                      "paused": "Paused for an excluded app"}.get(st["state"], "Tracking")
-            color = t.good if st["state"] in ("active", "idle") else t.brass
+            color = t.good if st["state"] in ("active", "idle") else t.warn
             txt = state
             if st["backend"] == "gnome-xwayland-only":
-                color = t.brass
+                color = t.warn
                 txt += "<br><small>Apps show as Unknown until you log out and back in</small>"
         else:
             color, txt = t.bad, "Not tracking<br><small>Start the tracker in Settings</small>"
-        self.status_dot.setStyleSheet(f"color:{color}; font-size: 14px;")
+        self.status_dot.setStyleSheet(f"color:{color}; font-size: 13px;")
         self.status_text.setText(txt)
         try:
             from datetime import date
@@ -178,9 +199,15 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    def _paint_icons(self):
+        for b, icon in self._nav_icons:
+            b.setIcon(symbolic(icon))
+        self.offline_icon.setPixmap(symbolic("network-offline", theme.current().muted).pixmap(QSize(14, 14)))
+
     def apply_theme(self, name: str):
         t = theme.set_theme(name)
         QApplication.instance().setStyleSheet(theme.stylesheet(t))
+        self._paint_icons()
         self._safe_refresh(self.current_page())
         self.update_status()
 
@@ -193,7 +220,7 @@ def run_dashboard() -> int:
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
     ctx = Context()
-    t = theme.set_theme(ctx.settings.get("theme", "dark"))
+    t = theme.set_theme(ctx.settings.get("theme", "system"))
     app.setStyleSheet(theme.stylesheet(t))
     win = MainWindow(ctx)
     win.show()

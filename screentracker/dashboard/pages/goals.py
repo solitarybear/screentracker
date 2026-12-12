@@ -4,23 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from PyQt6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QFormLayout,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QProgressBar,
-    QPushButton,
-    QSpinBox,
-    QWidget,
-)
+from PyQt6.QtWidgets import QComboBox, QProgressBar, QPushButton, QSpinBox
 
 from screentracker.common.timeutil import format_duration
 from screentracker.tracker.notifier import Notifier
 
-from ..widgets import Card
+from .. import theme
+from ..adw import ActionRow, PrefGroup, ShareBar, Switch, app_icon, symbolic
 from .base import Page
 
 
@@ -29,7 +19,7 @@ def _spin(lo: int, hi: int, suffix: str, step: int = 5) -> QSpinBox:
     s.setRange(lo, hi)
     s.setSingleStep(step)
     s.setSuffix(suffix)
-    s.setMinimumWidth(130)
+    s.setMinimumWidth(120)
     return s
 
 
@@ -40,82 +30,57 @@ class GoalsPage(Page):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, parent)
         self._loading = True
-        row = QHBoxLayout()
-        row.setSpacing(12)
-
-        goal = Card("Daily focus goal")
-        gform = QFormLayout()
-        gform.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        goal = PrefGroup("Daily focus goal", "Time in categories of type “productive” counts. "
+                         "You get a notification when you reach it.")
         self.goal = _spin(0, 960, " min", 15)
         self.goal.setSpecialValueText("Off")
         self.goal.valueChanged.connect(lambda v: self._save(daily_goal_minutes=v))
-        gform.addRow("Productive time per day", self.goal)
-        goal.lay.addLayout(gform)
+        goal.add(ActionRow("Productive time per day", icon=symbolic("starred"), suffix=self.goal))
         self.goal_bar = QProgressBar()
         self.goal_bar.setRange(0, 1000)
-        self.goal_lbl = QLabel("")
-        self.goal_lbl.setObjectName("Muted")
-        goal.add(self.goal_bar)
-        goal.add(self.goal_lbl)
-        hint = QLabel("Time in categories of type “productive” counts towards the goal. "
-                      "You get a notification when you reach it.")
-        hint.setObjectName("Faint")
-        hint.setWordWrap(True)
-        goal.add(hint)
-        goal.lay.addStretch()
-        row.addWidget(goal, 1)
+        self.goal_bar.setTextVisible(False)
+        self.goal_bar.setFixedWidth(160)
+        self.goal_row = goal.add(ActionRow("Today so far", suffix=self.goal_bar))
+        self.body.addWidget(goal)
 
-        brk = Card("Break reminders")
-        bform = QFormLayout()
-        bform.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        brk = PrefGroup("Break reminders", "Every 20 minutes, look about 6 metres away for 20 seconds; "
+                        "every hour, get up.")
         self.break_min = _spin(0, 240, " min", 5)
         self.break_min.setSpecialValueText("Off")
         self.break_min.valueChanged.connect(lambda v: self._save(break_reminder_minutes=v))
         self.break_reset = _spin(1, 30, " min", 1)
         self.break_reset.valueChanged.connect(lambda v: self._save(break_reset_minutes=v))
-        bform.addRow("Remind me after continuous use of", self.break_min)
-        bform.addRow("A pause counts as a break after", self.break_reset)
-        brk.lay.addLayout(bform)
-        self.notify = QCheckBox("Desktop notifications enabled")
-        self.notify.toggled.connect(lambda v: self._save(notifications=v))
-        brk.add(self.notify)
-        test = QPushButton("Send test notification")
-        test.clicked.connect(lambda: Notifier(True).send("ScreenTracker", "Notifications are working 👍"))
-        brk.add(test)
-        tip = QLabel("Tip: the 20-20-20 rule – every 20 minutes look 20 feet away for 20 seconds.")
-        tip.setObjectName("Faint")
-        tip.setWordWrap(True)
-        brk.add(tip)
-        brk.lay.addStretch()
-        row.addWidget(brk, 1)
-        self.body.addLayout(row)
+        brk.add(ActionRow("Remind me after using the computer for", icon=symbolic("alarm"), suffix=self.break_min))
+        brk.add(ActionRow("A pause counts as a break after", "Being idle or locked this long resets the timer",
+                          suffix=self.break_reset))
+        self.body.addWidget(brk)
 
-        lim = Card("Daily limits", subtitle="warned at 80% and 100%")
-        tools = QHBoxLayout()
+        notif = PrefGroup("Notifications")
+        self.notify = Switch()
+        self.notify.setAccessibleName("Desktop notifications")
+        self.notify.toggled.connect(lambda v: self._save(notifications=v))
+        notif.add(ActionRow("Desktop notifications", "Goals, limits, breaks, focus blocks and the morning recap",
+                            icon=symbolic("dialog-information"), suffix=self.notify))
+        test = QPushButton("Send test")
+        test.clicked.connect(lambda: Notifier(True).send("ScreenTracker", "Notifications are working."))
+        notif.add(ActionRow("Test notification", "Check that notifications show up on this desktop", suffix=test))
+        self.body.addWidget(notif)
+
         self.target = QComboBox()
         self.target.setEditable(True)
-        self.target.setMinimumWidth(240)
-        self.target.setPlaceholderText("Category or app name")
+        self.target.setMinimumWidth(200)
+        self.target.setPlaceholderText("Category or app")
+        self.target.setAccessibleName("Category or app to limit")
         self.minutes = _spin(5, 1440, " min", 5)
         self.minutes.setValue(60)
         add = QPushButton("Add limit")
-        add.setObjectName("Primary")
+        add.setObjectName("Suggested")
         add.clicked.connect(self._add_limit)
-        tools.addWidget(QLabel("Limit"))
-        tools.addWidget(self.target)
-        tools.addWidget(QLabel("to"))
-        tools.addWidget(self.minutes)
-        tools.addWidget(QLabel("per day"))
-        tools.addStretch()
-        tools.addWidget(add)
-        lim.lay.addLayout(tools)
-        self.limits_box = QWidget()
-        self.limits_grid = QGridLayout(self.limits_box)
-        self.limits_grid.setContentsMargins(0, 8, 0, 0)
-        self.limits_grid.setHorizontalSpacing(14)
-        self.limits_grid.setVerticalSpacing(10)
-        lim.add(self.limits_box)
-        self.body.addWidget(lim)
+        new = PrefGroup("Daily limits", "You're warned at 80% and again at 100% of a limit")
+        new.add(ActionRow("New limit", icon=symbolic("speedometer"), suffix=[self.target, self.minutes, add]))
+        self.body.addWidget(new)
+        self.limits = PrefGroup()
+        self.body.addWidget(self.limits)
         self.body.addStretch()
         self._loading = False
 
@@ -148,44 +113,38 @@ class GoalsPage(Page):
         prod = usage.get("__productive__", 0.0)
         if goal:
             self.goal_bar.setValue(int(min(1.0, prod / (goal * 60)) * 1000))
-            self.goal_lbl.setText(f"Today: {format_duration(prod)} of {format_duration(goal * 60)}")
+            left = goal * 60 - prod
+            self.goal_row.set(subtitle=f"{format_duration(prod)} of {format_duration(goal * 60)}",
+                              value="Reached" if left <= 0 else f"{format_duration(left)} to go",
+                              tone="good" if left <= 0 else None)
         else:
             self.goal_bar.setValue(0)
-            self.goal_lbl.setText(f"Today: {format_duration(prod)} productive")
-        # limits list
-        while self.limits_grid.count():
-            w = self.limits_grid.takeAt(0).widget()
-            if w:
-                w.hide()
-                w.deleteLater()
+            self.goal_row.set(subtitle=f"{format_duration(prod)} productive", value="")
+        self.goal_row.setVisible(True)
+
+        self.limits.clear()
         limits = self.ctx.settings["daily_limits"]
         if not limits:
-            empty = QLabel("No limits yet. Example: limit “Entertainment” or “Social Media” to 60 min.")
-            empty.setObjectName("Muted")
-            self.limits_grid.addWidget(empty, 0, 0)
+            self.limits.add(ActionRow("No limits yet",
+                                      "For example, limit Entertainment or Social Media to 60 minutes a day"))
             return
+        t = theme.current()
         cats = set(self.ctx.category_names())
-        for i, (name, minutes) in enumerate(sorted(limits.items())):
+        for name, minutes in sorted(limits.items()):
             used = usage.get(name, 0.0)
             frac = used / (minutes * 60)
-            lbl = QLabel(f"<b>{name}</b> <span style='color:gray'>({'category' if name in cats else 'app'})</span>")
-            bar = QProgressBar()
-            bar.setRange(0, 1000)
-            bar.setValue(int(min(1.0, frac) * 1000))
-            if frac >= 1:
-                bar.setStyleSheet("QProgressBar::chunk { background: #ef4444; }")
-            elif frac >= 0.8:
-                bar.setStyleSheet("QProgressBar::chunk { background: #f59e0b; }")
-            txt = QLabel(f"{format_duration(used)} / {minutes} min")
-            txt.setObjectName("Muted")
-            rm = QPushButton("Remove")
-            rm.setObjectName("Danger")
+            color = t.bad if frac >= 1 else t.warn if frac >= 0.8 else t.accent
+            rm = QPushButton()
+            rm.setObjectName("Flat")
+            rm.setIcon(symbolic("user-trash"))
+            rm.setToolTip(f"Remove the limit on {name}")
+            rm.setAccessibleName(f"Remove the limit on {name}")
             rm.clicked.connect(lambda _=False, n=name: self._remove_limit(n))
-            self.limits_grid.addWidget(lbl, i, 0)
-            self.limits_grid.addWidget(bar, i, 1)
-            self.limits_grid.addWidget(txt, i, 2)
-            self.limits_grid.addWidget(rm, i, 3)
-        self.limits_grid.setColumnStretch(1, 1)
+            icon = None if name in cats else app_icon(name)
+            row = ActionRow(name, f"{'Category' if name in cats else 'App'} · {minutes} min a day", icon=icon,
+                            suffix=[ShareBar(frac, color, 140), rm], icon_size=28)
+            row.set(value=f"{format_duration(used)} used", tone="bad" if frac >= 1 else "warn" if frac >= 0.8 else None)
+            self.limits.add(row)
 
     def refresh(self):
         self._loading = True

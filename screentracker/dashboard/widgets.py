@@ -10,11 +10,9 @@ from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QSizePolicy,
     QToolTip,
     QVBoxLayout,
     QWidget,
@@ -52,93 +50,38 @@ def _esc(text: str) -> str:
 
 
 # ---------------------------------------------------------------- containers
-class Card(QFrame):
-    """A raised panel with an optional heading and a one-line note on the right."""
+class Card(QWidget):
+    """A GNOME preferences group: a bold title (and note) above a rounded box holding the content."""
 
     def __init__(self, title: str | None = None, parent=None, subtitle: str | None = None,
                  hero: bool = False):
         super().__init__(parent)
-        self.setObjectName("Hero" if hero else "Panel")
-        self.lay = QVBoxLayout(self)
-        pad = 26 if hero else 20
-        self.lay.setContentsMargins(pad, pad - 4, pad, pad - 2)
-        self.lay.setSpacing(12)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
+        self.head = QHBoxLayout()
+        self.head.setContentsMargins(4, 0, 2, 0)
         if title:
-            head = QHBoxLayout()
             self.title_label = QLabel(title)
-            self.title_label.setObjectName("H2")
-            head.addWidget(self.title_label)
-            head.addStretch()
-            self.head = head
+            self.title_label.setObjectName("GroupTitle")
+            self.head.addWidget(self.title_label)
+            self.head.addStretch()
             if subtitle:
                 self.subtitle_label = QLabel(subtitle)
-                self.subtitle_label.setObjectName("Faint")
-                head.addWidget(self.subtitle_label)
-            self.lay.addLayout(head)
+                self.subtitle_label.setObjectName("GroupDesc")
+                self.head.addWidget(self.subtitle_label)
+            outer.addLayout(self.head)
+        self.box = QFrame()
+        self.box.setObjectName("BoxedList")
+        outer.addWidget(self.box)
+        self.lay = QVBoxLayout(self.box)
+        pad = 24 if hero else 18
+        self.lay.setContentsMargins(pad, pad - 4, pad, pad - 4)
+        self.lay.setSpacing(12)
 
     def add(self, widget, stretch: int = 0):
         self.lay.addWidget(widget, stretch)
         return widget
-
-
-class FigureList(QWidget):
-    """Label / value / note rows: denser and easier to scan than a row of tiles."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(18)
-        self.grid.setVerticalSpacing(9)
-        self.grid.setColumnStretch(2, 1)
-        self._rows: dict[str, tuple[QLabel, QLabel, QLabel]] = {}
-
-    def row(self, key: str, label: str) -> None:
-        r = len(self._rows)
-        lab, val, note = QLabel(label), QLabel("–"), QLabel("")
-        lab.setObjectName("FigLabel")
-        val.setObjectName("FigValue")
-        note.setObjectName("FigNote")
-        val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.grid.addWidget(lab, r, 0)
-        self.grid.addWidget(val, r, 1)
-        self.grid.addWidget(note, r, 2)
-        self._rows[key] = (lab, val, note)
-
-    def set(self, key: str, value: str, note: str = "", tone: str | None = None) -> None:
-        _lab, val, n = self._rows[key]
-        val.setText(value)
-        n.setText(note)
-        n.setObjectName({"good": "Good", "bad": "Bad"}.get(tone or "", "FigNote"))
-        n.style().unpolish(n)
-        n.style().polish(n)
-
-
-class Figure(QWidget):
-    """A single headline figure: large light numerals over a short label."""
-
-    def __init__(self, label: str, parent=None):
-        super().__init__(parent)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(2)
-        self.value = QLabel("–")
-        self.value.setObjectName("BigFig")
-        self.label = QLabel(label)
-        self.label.setObjectName("FigLabel")
-        self.note = QLabel("")
-        self.note.setObjectName("FigNote")
-        self.note.setWordWrap(True)
-        for w in (self.value, self.label, self.note):
-            lay.addWidget(w)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-
-    def set(self, value: str, note: str = "", tone: str | None = None):
-        self.value.setText(value)
-        self.note.setText(note)
-        self.note.setObjectName({"good": "Good", "bad": "Bad"}.get(tone or "", "FigNote"))
-        self.note.style().unpolish(self.note)
-        self.note.style().polish(self.note)
 
 
 class Segmented(QWidget):
@@ -170,172 +113,6 @@ class Segmented(QWidget):
             b.setChecked(v == value)
         if emit:
             self.changed.emit(value)
-
-
-# ------------------------------------------------------------------- day dial
-class DayDial(QWidget):
-    """A 24-hour clock face. Active time is drawn as category-coloured arcs,
-    idle time as a faint inner track, and a brass hand marks the current time.
-    The centre reads out the total, or whatever the pointer is over."""
-
-    def __init__(self, parent=None, size: int = 320):
-        super().__init__(parent)
-        self.blocks = []
-        self.day_start = 0.0
-        self.now: float | None = None
-        self.total_text = "0m"
-        self.caption = "active"
-        self._hover = None
-        self.setMinimumSize(size, size)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-
-    def sizeHint(self):
-        return QSize(self.minimumWidth(), self.minimumHeight())
-
-    def set_data(self, blocks, day_start: float, total_text: str, caption: str, now: float | None):
-        self.blocks = blocks
-        self.day_start = day_start
-        self.total_text = total_text
-        self.caption = caption
-        self.now = now
-        self._hover = None
-        self.update()
-
-    # geometry ---------------------------------------------------------
-    def _geo(self):
-        side = min(self.width(), self.height())
-        c = QPointF(self.width() / 2, self.height() / 2)
-        r_outer = side / 2 - 26          # room for hour labels
-        thick = max(16.0, side * 0.07)
-        return c, r_outer, thick
-
-    def _angle(self, ts: float) -> float:
-        """Qt angle in degrees (0 = 3 o'clock, CCW positive) with midnight at the top."""
-        frac = (ts - self.day_start) / 86400.0
-        return 90.0 - 360.0 * frac
-
-    def paintEvent(self, _ev):
-        t = theme.current()
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        c, r_out, thick = self._geo()
-        r_mid = r_out - thick / 2
-        ring = QRectF(c.x() - r_mid, c.y() - r_mid, 2 * r_mid, 2 * r_mid)
-        r_idle = r_out - thick - 7
-        idle_ring = QRectF(c.x() - r_idle, c.y() - r_idle, 2 * r_idle, 2 * r_idle)
-
-        # track
-        pen = QPen(qcolor(t.panel2), thick)
-        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-        p.setPen(pen)
-        p.drawArc(ring, 0, 360 * 16)
-
-        # hour ticks + labels
-        small = scaled_font(self.font(), 0.86)
-        p.setFont(small)
-        for h in range(24):
-            ang = math.radians(90 - 15 * h)
-            major = h % 6 == 0
-            r1, r2 = r_out + 4, r_out + (10 if major else 7)
-            p.setPen(QPen(qcolor(t.faint if major else t.line), 1.4 if major else 1))
-            p.drawLine(QPointF(c.x() + r1 * math.cos(ang), c.y() - r1 * math.sin(ang)),
-                       QPointF(c.x() + r2 * math.cos(ang), c.y() - r2 * math.sin(ang)))
-            if major:
-                rl = r_out + 19
-                pos = QPointF(c.x() + rl * math.cos(ang), c.y() - rl * math.sin(ang))
-                p.setPen(qcolor(t.faint))
-                p.drawText(QRectF(pos.x() - 14, pos.y() - 9, 28, 18), Qt.AlignmentFlag.AlignCenter, f"{h:02d}")
-
-        # blocks
-        for b in self.blocks:
-            a1 = self._angle(b.start)
-            span = -360.0 * max(b.end - b.start, 45.0) / 86400.0  # keep tiny blocks visible
-            if b.state == "idle":
-                pen = QPen(qcolor(t.idle), 5)
-                pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-                p.setPen(pen)
-                p.drawArc(idle_ring, int(a1 * 16), int(span * 16))
-            else:
-                hovered = self._hover is b
-                pen = QPen(qcolor(b.color), thick + (6 if hovered else 0))
-                pen.setCapStyle(Qt.PenCapStyle.FlatCap)
-                p.setPen(pen)
-                p.drawArc(ring, int(a1 * 16), int(span * 16))
-
-        # now hand
-        if self.now is not None:
-            ang = math.radians(self._angle(self.now))
-            r1, r2 = r_idle - 12, r_out + 3
-            hand = QPen(qcolor(t.brass), 2.2)
-            hand.setCapStyle(Qt.PenCapStyle.RoundCap)
-            p.setPen(hand)
-            p.drawLine(QPointF(c.x() + r1 * math.cos(ang), c.y() - r1 * math.sin(ang)),
-                       QPointF(c.x() + r2 * math.cos(ang), c.y() - r2 * math.sin(ang)))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(qcolor(t.brass))
-            p.drawEllipse(QPointF(c.x() + r1 * math.cos(ang), c.y() - r1 * math.sin(ang)), 3.5, 3.5)
-
-        # centre readout
-        inner_w = 2 * (r_idle - 16)
-        box = QRectF(c.x() - inner_w / 2, c.y() - inner_w / 2, inner_w, inner_w)
-        if self._hover is not None:
-            b = self._hover
-            p.setPen(qcolor(b.color if b.state == "active" else t.muted))
-            p.setFont(scaled_font(self.font(), 1.15, bold=True))
-            fm = p.fontMetrics()
-            name = fm.elidedText(b.app if b.state == "active" else f"Idle in {b.app}",
-                                 Qt.TextElideMode.ElideRight, int(inner_w))
-            p.drawText(QRectF(box.left(), c.y() - 34, inner_w, 24), Qt.AlignmentFlag.AlignCenter, name)
-            p.setPen(qcolor(t.text))
-            p.setFont(scaled_font(self.font(), 1.9, weight=300))
-            p.drawText(QRectF(box.left(), c.y() - 12, inner_w, 40), Qt.AlignmentFlag.AlignCenter,
-                       format_duration(b.duration))
-            p.setPen(qcolor(t.muted))
-            p.setFont(scaled_font(self.font(), 0.93))
-            p.drawText(QRectF(box.left(), c.y() + 28, inner_w, 20), Qt.AlignmentFlag.AlignCenter,
-                       f"{format_clock(b.start)} to {format_clock(b.end)}")
-        else:
-            p.setPen(qcolor(t.text))
-            p.setFont(scaled_font(self.font(), 3.0, weight=300))
-            p.drawText(QRectF(box.left(), c.y() - 36, inner_w, 56), Qt.AlignmentFlag.AlignCenter, self.total_text)
-            p.setPen(qcolor(t.muted))
-            p.setFont(scaled_font(self.font(), 1.0))
-            p.drawText(QRectF(box.left(), c.y() + 22, inner_w, 22), Qt.AlignmentFlag.AlignCenter, self.caption)
-        p.end()
-
-    def mouseMoveEvent(self, ev):
-        c, r_out, thick = self._geo()
-        dx, dy = ev.position().x() - c.x(), c.y() - ev.position().y()
-        r = math.hypot(dx, dy)
-        hit = None
-        r_idle = r_out - thick - 7
-        if r_idle - 8 <= r <= r_out + 6:
-            deg_from_top = (90 - math.degrees(math.atan2(dy, dx))) % 360
-            ts = self.day_start + deg_from_top / 360.0 * 86400.0
-            want_idle = r < r_out - thick - 1
-            tolerance = 86400.0 / 360.0 * 1.2  # ~1.2 degrees
-            best = None
-            for b in self.blocks:
-                if (b.state == "idle") != want_idle:
-                    continue
-                if b.start - tolerance <= ts <= b.end + tolerance:
-                    d = 0 if b.start <= ts <= b.end else min(abs(ts - b.start), abs(ts - b.end))
-                    if best is None or d < best[0]:
-                        best = (d, b)
-            hit = best[1] if best else None
-        if hit is not self._hover:
-            self._hover = hit
-            self.update()
-        if hit is not None and hit.title:
-            QToolTip.showText(ev.globalPosition().toPoint(), _esc(hit.title[:100]), self)
-        else:
-            QToolTip.hideText()
-
-    def leaveEvent(self, _ev):
-        self._hover = None
-        self.update()
 
 
 # -------------------------------------------------------------- bar charts
@@ -491,8 +268,11 @@ class CategoryBar(QWidget):
         self.update()
 
     def _height(self) -> int:
-        rows = math.ceil(len(self.items) / 2) or 1
+        rows = math.ceil(len(self.items) / self._cols()) or 1
         return self.bar_h + 18 + rows * self.row_h
+
+    def _cols(self) -> int:
+        return 3 if len(self.items) == 3 else 2  # a three-way split reads best on one line
 
     def sizeHint(self):
         return QSize(360, self._height())
@@ -503,6 +283,7 @@ class CategoryBar(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w = self.width()
         total = sum(v for _, v, _ in self.items)
+        cols = self._cols()
         if total <= 0:
             p.setPen(qcolor(t.faint))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "No active time yet")
@@ -519,11 +300,11 @@ class CategoryBar(QWidget):
             p.drawRoundedRect(rect, 3, 3)
             self._segs.append((rect, i))
             x += seg_w + gap
-        col_w = min((w - 48) / 2, 330.0)
+        col_w = min((w - 48 * (cols - 1)) / cols, 330.0 if cols == 2 else 240.0)
         p.setFont(self.font())
         fm = p.fontMetrics()
         for i, (name, v, col) in enumerate(self.items):
-            r, c = divmod(i, 2)
+            r, c = divmod(i, cols)
             ox = c * (col_w + 48)
             oy = self.bar_h + 18 + r * self.row_h
             p.setPen(Qt.PenStyle.NoPen)
@@ -640,71 +421,3 @@ class Timeline(QWidget):
             )
         else:
             QToolTip.hideText()
-
-
-# ----------------------------------------------------------------- usage list
-class UsageList(QWidget):
-    """Ranked rows: colour mark, name, secondary text, duration and a thin share bar."""
-
-    def __init__(self, parent=None, max_rows: int = 8):
-        super().__init__(parent)
-        self.rows: list[tuple[str, str, float, str, str]] = []
-        self.max_rows = max_rows
-        self.row_h = 46
-        self.empty_text = "Nothing here yet"
-
-    def sizeHint(self):
-        return QSize(300, max(64, len(self.rows) * self.row_h))
-
-    def minimumSizeHint(self):
-        return self.sizeHint()
-
-    def set_rows(self, rows: list[tuple[str, str, float, str, str]]):
-        """``(name, sub, seconds, colour, right-text)``; right-text defaults to the duration."""
-        self.rows = rows[: self.max_rows]
-        self.setMinimumHeight(self.sizeHint().height())
-        self.updateGeometry()
-        self.update()
-
-    def paintEvent(self, _ev):
-        t = theme.current()
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w = self.width()
-        if not self.rows:
-            p.setPen(qcolor(t.faint))
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.empty_text)
-            p.end()
-            return
-        top = max(r[2] for r in self.rows) or 1
-        f = QFont(self.font())
-        small = scaled_font(self.font(), 0.88)
-        p.setFont(f)
-        fm = p.fontMetrics()
-        right_w = max(fm.horizontalAdvance(r[4] or format_duration(r[2])) for r in self.rows) + 8
-        for i, (name, sub, secs, col, right) in enumerate(self.rows):
-            y = i * self.row_h
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(qcolor(col))
-            p.drawRoundedRect(QRectF(0, y + 5, 4, 30), 2, 2)
-            p.setFont(f)
-            p.setPen(qcolor(t.text))
-            name_txt = fm.elidedText(name, Qt.TextElideMode.ElideRight, int(w - right_w - 20))
-            p.drawText(QRectF(14, y, w - right_w - 14, 22), Qt.AlignmentFlag.AlignVCenter, name_txt)
-            p.drawText(QRectF(w - right_w, y, right_w, 22),
-                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, right or format_duration(secs))
-            # second line: sub text left, share bar right
-            p.setFont(small)
-            p.setPen(qcolor(t.faint))
-            bar_w = min(160.0, w * 0.32)
-            sub_w = w - bar_w - 30
-            if sub:
-                p.drawText(QRectF(14, y + 20, sub_w, 18), Qt.AlignmentFlag.AlignVCenter,
-                           p.fontMetrics().elidedText(sub, Qt.TextElideMode.ElideRight, int(sub_w)))
-            track = QRectF(w - bar_w, y + 27, bar_w, 4)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(qcolor(t.panel2))
-            p.drawRoundedRect(track, 2, 2)
-            p.setBrush(qcolor(col))
-            p.drawRoundedRect(QRectF(track.left(), track.top(), max(3.0, bar_w * secs / top), 4), 2, 2)
-        p.end()

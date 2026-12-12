@@ -25,6 +25,7 @@ from screentracker.common.timeutil import day_bounds, format_clock, format_durat
 from .. import theme
 from ..widgets import Card, Timeline
 from .base import Page
+from .overview import _icon_button
 
 MERGE_GAP = 5.0
 
@@ -42,14 +43,12 @@ class ActivityPage(Page):
         self.date_edit.setMaximumDate(QDate.currentDate())
         self.date_edit.setDate(QDate.currentDate())
         self.date_edit.dateChanged.connect(self._date_changed)
-        prev_b, next_b = QPushButton("‹"), QPushButton("›")
-        prev_b.setObjectName("Icon")
-        next_b.setObjectName("Icon")
+        prev_b, next_b = _icon_button("go-previous", "Previous day"), _icon_button("go-next", "Next day")
         prev_b.clicked.connect(lambda: self.date_edit.setDate(self.date_edit.date().addDays(-1)))
         next_b.clicked.connect(lambda: self.date_edit.setDate(self.date_edit.date().addDays(1)))
-        self.header.addWidget(prev_b)
+        self.header_start.addWidget(prev_b)
+        self.header_start.addWidget(next_b)
         self.header.addWidget(self.date_edit)
-        self.header.addWidget(next_b)
 
         tl = Card("The day at a glance", subtitle="Hover a block for details; hatched means idle")
         self.timeline = Timeline()
@@ -67,7 +66,7 @@ class ActivityPage(Page):
         self.total_label = QLabel("")
         self.total_label.setObjectName("Muted")
         self.delete_btn = QPushButton("Delete selected")
-        self.delete_btn.setObjectName("Danger")
+        self.delete_btn.setObjectName("Destructive")
         self.delete_btn.setToolTip("Permanently remove the selected sessions from the database")
         self.delete_btn.clicked.connect(self._delete_selected)
         tools.addWidget(self.search, 1)

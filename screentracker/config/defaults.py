@@ -111,7 +111,7 @@ DEFAULT_RULES: list[dict[str, str]] = [
 ]
 
 DEFAULT_SETTINGS: dict = {
-    "theme": "dark",
+    "theme": "system",
     "sample_interval": 1.0,
     "idle_timeout": 300,
     "store_titles": True,

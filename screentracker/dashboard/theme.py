@@ -1,43 +1,89 @@
-"""Design tokens and Qt style sheet ("night slate + brass", plus a light "mist" variant)."""
+"""Design tokens and Qt style sheet, modelled on Ubuntu Settings (GNOME / Yaru).
+
+The default theme follows the desktop: dark or light from the GNOME colour scheme,
+and the accent from the Yaru accent the user picked.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import subprocess
+import tempfile
+from pathlib import Path
+from dataclasses import dataclass, replace
 
-FONT_STACK = "'Lato', 'Ubuntu', 'Cantarell', 'Noto Sans', sans-serif"
+FONT_STACK = "'Ubuntu Sans', 'Ubuntu', 'Cantarell', 'Noto Sans', sans-serif"
+
+# Yaru accent colours (Ubuntu 23.10+ "Appearance > Colour")
+YARU_ACCENTS = {
+    "": "#E95420", "bark": "#787859", "sage": "#657B69", "olive": "#4B8501", "viridian": "#03875B",
+    "prussiangreen": "#308280", "blue": "#0073E5", "purple": "#7764D8", "magenta": "#B34CB3",
+    "red": "#DA3450",
+}
 
 
 @dataclass(frozen=True)
 class Theme:
     name: str
-    bg: str        # window background
-    rail: str      # sidebar
-    panel: str     # raised areas (charts, lists)
-    panel2: str    # inputs, tracks, hover
-    line: str      # hairlines
+    window: str    # content background
+    sidebar: str
+    card: str      # boxed lists
+    hover: str     # row hover / selected sidebar row
+    line: str      # separators
     text: str
-    muted: str     # secondary text (AA on bg)
-    faint: str     # axis labels, hints
-    brass: str     # the one accent: now, goal, selection
-    on_brass: str
+    muted: str     # subtitles (kept AA-readable)
+    faint: str     # axis labels
+    accent: str
+    on_accent: str
     good: str
     bad: str
+    warn: str
     idle: str
+
+    # aliases used by the chart widgets
+    @property
+    def panel(self) -> str:
+        return self.card
+
+    @property
+    def panel2(self) -> str:
+        return self.hover
+
+    @property
+    def brass(self) -> str:
+        return self.accent
 
 
 DARK = Theme(
-    name="dark", bg="#121A21", rail="#0F161C", panel="#18232C", panel2="#203039", line="#263540",
-    text="#E9EEF2", muted="#A3B1BD", faint="#6F8291", brass="#E2B04A", on_brass="#1A1406",
-    good="#4CC38A", bad="#F07167", idle="#3A4A56",
+    name="dark", window="#242424", sidebar="#303030", card="#363636", hover="#424242", line="#474747",
+    text="#FFFFFF", muted="#C0C0C0", faint="#9A9A9A", accent="#E95420", on_accent="#FFFFFF",
+    good="#57E389", bad="#FF7B63", warn="#F8E45C", idle="#555555",
 )
 
 LIGHT = Theme(
-    name="light", bg="#EEF2F4", rail="#E4EAEE", panel="#FFFFFF", panel2="#E8EEF1", line="#D5DEE4",
-    text="#15212B", muted="#4F6172", faint="#7F909E", brass="#A8741A", on_brass="#FFFFFF",
-    good="#1F8F5A", bad="#C9463C", idle="#C3CED6",
+    name="light", window="#FAFAFA", sidebar="#EBEBED", card="#FFFFFF", hover="#E8E8E8", line="#E2E2E2",
+    text="#2E2E2E", muted="#5E5E5E", faint="#7A7A7A", accent="#E95420", on_accent="#FFFFFF",
+    good="#1B8553", bad="#C01C28", warn="#9C6E03", idle="#D0D0D0",
 )
 
 _current = DARK
+
+
+def _gsetting(key: str) -> str:
+    try:
+        out = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
+                             capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return out.strip().strip("'")
+
+
+def system_theme() -> Theme:
+    """Dark/light and accent as set in Ubuntu Settings > Appearance."""
+    gtk = _gsetting("gtk-theme")  # e.g. Yaru-bark-dark
+    dark = _gsetting("color-scheme") == "prefer-dark" or gtk.endswith("-dark")
+    variant = gtk.removeprefix("Yaru").removesuffix("-dark").strip("-") if gtk.startswith("Yaru") else ""
+    base = DARK if dark else LIGHT
+    return replace(base, accent=YARU_ACCENTS.get(variant, YARU_ACCENTS[""]))
 
 
 def current() -> Theme:
@@ -45,85 +91,107 @@ def current() -> Theme:
 
 
 def set_theme(name: str) -> Theme:
+    """``system`` follows Ubuntu; ``dark``/``light`` force the scheme but keep the Ubuntu accent."""
     global _current
-    _current = LIGHT if name == "light" else DARK
+    sys_t = system_theme()
+    if name in ("dark", "light"):
+        _current = replace(DARK if name == "dark" else LIGHT, accent=sys_t.accent)
+    else:
+        _current = sys_t
     return _current
 
 
+def _arrow(direction: str, color: str) -> str:
+    """Path of a small chevron SVG in ``color`` (Qt style sheets can only draw arrows from files)."""
+    pts = {"down": "4,6 8,10 12,6", "up": "4,10 8,6 12,10"}[direction]
+    f = Path(tempfile.gettempdir()) / f"screentracker-{direction}-{color.lstrip('#')}.svg"
+    if not f.exists():
+        f.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><polyline points="{pts}" '
+                     f'fill="none" stroke="{color}" stroke-width="1.6" stroke-linecap="round" '
+                     f'stroke-linejoin="round"/></svg>')
+    return f.as_posix()
+
+
 def stylesheet(t: Theme) -> str:
+    down, up = _arrow("down", t.muted), _arrow("up", t.muted)
     return f"""
 * {{ font-family: {FONT_STACK}; font-size: 14px; color: {t.text}; }}
-QMainWindow, QWidget#Root, QWidget#Page {{ background: {t.bg}; }}
+QMainWindow, QWidget#Root, QWidget#Page, QWidget#Clamp {{ background: {t.window}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 
-QFrame#Rail {{ background: {t.rail}; border: none; }}
-QLabel#Brand {{ font-size: 17px; font-weight: 700; letter-spacing: 0.2px; }}
-QLabel#BrandSub {{ color: {t.faint}; font-size: 12px; }}
+QFrame#Sidebar {{ background: {t.sidebar}; border: none; border-right: 1px solid {t.line}; }}
+QLabel#SidebarTitle {{ font-weight: 700; font-size: 15px; }}
 QPushButton#Nav {{
-    text-align: left; padding: 10px 14px; border: none; border-left: 3px solid transparent;
-    border-radius: 0; background: transparent; color: {t.muted}; font-size: 14px;
+    text-align: left; padding: 9px 12px; border: none; border-radius: 8px;
+    background: transparent; font-size: 14px;
 }}
-QPushButton#Nav:hover {{ color: {t.text}; background: {t.panel}; }}
-QPushButton#Nav:checked {{ color: {t.text}; font-weight: 700; border-left: 3px solid {t.brass}; background: {t.panel}; }}
-QPushButton#Nav:focus {{ outline: none; border-left: 3px solid {t.muted}; }}
+QPushButton#Nav:hover {{ background: {t.hover}; }}
+QPushButton#Nav:checked {{ background: {t.hover}; font-weight: 700; }}
+QPushButton#Nav:focus {{ outline: none; }}
 
-QFrame#Hero {{ background: {t.panel}; border-radius: 20px; }}
-QFrame#Panel {{ background: {t.panel}; border-radius: 12px; }}
-QFrame#Banner {{ background: {t.panel}; border-left: 3px solid {t.brass}; border-radius: 6px; }}
+QFrame#HeaderBar {{ background: {t.window}; border: none; border-bottom: 1px solid {t.line}; }}
+QLabel#HeaderTitle {{ font-weight: 700; font-size: 15px; }}
 
-QLabel#Display {{ font-size: 46px; font-weight: 300; }}
-QLabel#Lede {{ font-size: 17px; color: {t.muted}; }}
-QLabel#H1 {{ font-size: 28px; font-weight: 300; }}
-QLabel#H2 {{ font-size: 16px; font-weight: 700; }}
+QFrame#BoxedList {{ background: {t.card}; border: 1px solid {t.line}; border-radius: 12px; }}
+QFrame#Separator {{ background: {t.line}; border: none; max-height: 1px; min-height: 1px; }}
+QWidget#Row {{ background: transparent; }}
+QLabel#RowTitle {{ font-size: 15px; }}
+QLabel#RowSubtitle {{ color: {t.muted}; font-size: 13px; }}
+QLabel#RowValue {{ color: {t.muted}; font-size: 14px; }}
+QLabel#RowValueStrong {{ font-size: 15px; font-weight: 700; }}
+QLabel#GroupTitle {{ font-weight: 700; font-size: 15px; }}
+QLabel#GroupDesc {{ color: {t.muted}; font-size: 13px; }}
+QLabel#Big {{ font-size: 34px; font-weight: 300; }}
+QLabel#BigCaption {{ color: {t.muted}; font-size: 13px; }}
+QLabel#Good {{ color: {t.good}; }}
+QLabel#Bad {{ color: {t.bad}; }}
+QLabel#Warn {{ color: {t.warn}; }}
 QLabel#Muted {{ color: {t.muted}; }}
-QLabel#Faint {{ color: {t.faint}; font-size: 12.5px; }}
-QLabel#FigLabel {{ color: {t.muted}; }}
-QLabel#FigValue {{ font-size: 16px; font-weight: 700; }}
-QLabel#FigNote {{ color: {t.faint}; font-size: 13px; }}
-QLabel#Good {{ color: {t.good}; font-size: 13px; }}
-QLabel#Bad {{ color: {t.bad}; font-size: 13px; }}
-QLabel#Insight {{ border-width: 0 0 0 3px; border-style: solid; border-color: {t.brass}; padding: 3px 0 3px 12px; font-size: 15px; }}
-QLabel#BigFig {{ font-size: 30px; font-weight: 300; }}
+QLabel#Faint {{ color: {t.faint}; font-size: 13px; }}
 
 QPushButton {{
-    background: {t.panel2}; border: 1px solid transparent; border-radius: 8px; padding: 7px 14px;
+    background: {t.hover}; border: none; border-radius: 8px; padding: 7px 14px; font-weight: 600;
 }}
-QPushButton:hover {{ border-color: {t.line}; background: {t.line}; }}
-QPushButton:focus {{ border-color: {t.brass}; }}
-QPushButton:disabled {{ color: {t.faint}; background: transparent; }}
-QPushButton#Primary {{ background: {t.brass}; color: {t.on_brass}; font-weight: 700; }}
-QPushButton#Primary:hover {{ background: {t.brass}; border-color: {t.text}; }}
-QPushButton#Danger {{ color: {t.bad}; background: transparent; border: 1px solid {t.line}; }}
-QPushButton#Danger:hover {{ border-color: {t.bad}; }}
-QPushButton#Seg {{ border-radius: 8px; padding: 6px 13px; background: transparent; color: {t.muted}; }}
-QPushButton#Seg:checked {{ background: {t.panel}; color: {t.text}; font-weight: 700; }}
-QPushButton#Icon {{ padding: 4px 11px; font-size: 17px; }}
+QPushButton:hover {{ background: {t.line}; }}
+QPushButton:focus {{ outline: none; border: 2px solid {t.accent}; padding: 5px 12px; }}
+QPushButton:disabled {{ color: {t.faint}; }}
+QPushButton#Suggested {{ background: {t.accent}; color: {t.on_accent}; }}
+QPushButton#Suggested:hover {{ background: {t.accent}; }}
+QPushButton#Destructive {{ color: {t.bad}; }}
+QPushButton#Flat {{ background: transparent; }}
+QPushButton#Flat:hover {{ background: {t.hover}; }}
+QPushButton#Seg {{ border-radius: 8px; padding: 6px 12px; background: transparent; }}
+QPushButton#Seg:checked {{ background: {t.hover}; font-weight: 700; }}
 
-QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QDateEdit, QPlainTextEdit {{
-    background: {t.panel2}; border: 1px solid transparent; border-radius: 8px; padding: 6px 9px;
-    selection-background-color: {t.brass}; selection-color: {t.on_brass};
+QLineEdit, QSpinBox, QComboBox, QDateEdit, QPlainTextEdit {{
+    background: {t.hover}; border: 2px solid transparent; border-radius: 8px; padding: 4px 8px;
+    selection-background-color: {t.accent}; selection-color: {t.on_accent};
 }}
-QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus {{ border-color: {t.brass}; }}
-QComboBox QAbstractItemView {{ background: {t.panel}; border: 1px solid {t.line}; selection-background-color: {t.panel2}; selection-color: {t.text}; }}
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QPlainTextEdit:focus {{ border-color: {t.accent}; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ border: none; background: transparent; width: 18px; }}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {t.line}; }}
+QAbstractSpinBox::up-arrow {{ image: url({up}); width: 12px; height: 12px; }}
+QAbstractSpinBox::down-arrow {{ image: url({down}); width: 12px; height: 12px; }}
+QComboBox::drop-down, QDateEdit::drop-down {{ border: none; background: transparent; width: 26px; }}
+QComboBox::down-arrow, QDateEdit::down-arrow {{ image: url({down}); width: 14px; height: 14px; }}
+QComboBox QAbstractItemView {{ background: {t.card}; border: 1px solid {t.line}; selection-background-color: {t.hover}; selection-color: {t.text}; }}
 QCheckBox {{ spacing: 9px; }}
-QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid {t.faint}; background: transparent; }}
-QCheckBox::indicator:checked {{ background: {t.brass}; border-color: {t.brass}; }}
-QCheckBox:focus {{ color: {t.brass}; }}
+QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 2px solid {t.faint}; background: transparent; }}
+QCheckBox::indicator:checked {{ background: {t.accent}; border-color: {t.accent}; }}
 
-QTableView, QTableWidget, QListWidget {{
-    background: {t.panel}; border: none; border-radius: 12px;
-    gridline-color: {t.line}; alternate-background-color: {t.bg};
-    selection-background-color: {t.panel2}; selection-color: {t.text};
+QTableView, QTableWidget {{
+    background: {t.card}; border: none; gridline-color: {t.line};
+    alternate-background-color: {t.card}; selection-background-color: {t.hover}; selection-color: {t.text};
 }}
-QTableView::item {{ padding: 4px 6px; }}
+QTableView::item {{ padding: 6px 8px; border-bottom: 1px solid {t.line}; }}
 QHeaderView::section {{
-    background: {t.panel}; color: {t.faint}; border: none; border-bottom: 1px solid {t.line};
-    padding: 8px 6px; font-weight: 700; font-size: 13px;
+    background: {t.card}; color: {t.muted}; border: none; border-bottom: 1px solid {t.line};
+    padding: 8px; font-weight: 700; font-size: 13px;
 }}
-QTableCornerButton::section {{ background: {t.panel}; border: none; }}
+QTableCornerButton::section {{ background: {t.card}; border: none; }}
 QTabWidget::pane {{ border: none; }}
-QTabBar::tab {{ background: transparent; color: {t.muted}; padding: 9px 16px; border-bottom: 2px solid transparent; }}
-QTabBar::tab:selected {{ color: {t.text}; border-bottom: 2px solid {t.brass}; font-weight: 700; }}
+QTabBar::tab {{ background: transparent; padding: 7px 16px; border-radius: 8px; margin-right: 4px; }}
+QTabBar::tab:selected {{ background: {t.hover}; font-weight: 700; }}
 
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 3px; }}
 QScrollBar::handle:vertical {{ background: {t.line}; border-radius: 4px; min-height: 30px; }}
@@ -132,11 +200,10 @@ QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 3px; }}
 QScrollBar::handle:horizontal {{ background: {t.line}; border-radius: 4px; min-width: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
-QToolTip {{ background: {t.panel2}; color: {t.text}; border: 1px solid {t.line}; padding: 7px; border-radius: 6px; }}
-QProgressBar {{ background: {t.panel2}; border: none; border-radius: 4px; max-height: 8px; text-align: center; color: transparent; }}
-QProgressBar::chunk {{ background: {t.brass}; border-radius: 4px; }}
-QMenu {{ background: {t.panel}; border: 1px solid {t.line}; padding: 4px; }}
+QToolTip {{ background: {t.card}; color: {t.text}; border: 1px solid {t.line}; padding: 7px; border-radius: 6px; }}
+QProgressBar {{ background: {t.hover}; border: none; border-radius: 4px; max-height: 8px; min-height: 8px; color: transparent; }}
+QProgressBar::chunk {{ background: {t.accent}; border-radius: 4px; }}
+QMenu {{ background: {t.card}; border: 1px solid {t.line}; padding: 4px; }}
 QMenu::item {{ padding: 6px 18px; border-radius: 6px; }}
-QMenu::item:selected {{ background: {t.panel2}; }}
-QCalendarWidget QWidget {{ alternate-background-color: {t.panel2}; }}
+QMenu::item:selected {{ background: {t.hover}; }}
 """

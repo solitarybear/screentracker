@@ -10,12 +10,9 @@ from datetime import date
 from PyQt6.QtCore import QDate, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDateEdit,
     QFileDialog,
-    QFormLayout,
-    QHBoxLayout,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
@@ -30,7 +27,7 @@ from screentracker.export.exporters import default_export_name, export_report
 from screentracker.paths import data_root, export_path
 from screentracker.version import APP_NAME, __version__
 
-from ..widgets import Card
+from ..adw import ActionRow, PrefGroup, Switch, symbolic
 from .base import Page
 
 
@@ -41,129 +38,119 @@ class SettingsPage(Page):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, parent)
         self._loading = True
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        # offline promise, shown with the proof
+        off = PrefGroup("Offline by design", "ScreenTracker has no network code and needs no internet. "
+                        "Everything it records stays in one file on this computer.")
+        self.r_net = off.add(ActionRow("Network access for the tracker", icon=symbolic("network-offline")))
+        self.r_store = off.add(ActionRow("Where your data is", str(data_root()), icon=symbolic("folder-open")))
+        open_b = QPushButton("Open")
+        open_b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(data_root()))))
+        self.r_store.suffix.addWidget(open_b)
+        self.body.addWidget(off)
 
         # tracking
-        tr = Card("Tracking")
-        f = QFormLayout()
-        f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        tr = PrefGroup("Tracking")
         self.idle = QSpinBox()
         self.idle.setRange(1, 60)
         self.idle.setSuffix(" min")
+        self.idle.setMinimumWidth(110)
         self.idle.valueChanged.connect(lambda v: self._save(idle_timeout=v * 60))
-        f.addRow("Count as idle after no input for", self.idle)
-        self.media = QCheckBox("Count watching videos and calls as active")
-        self.media.setToolTip("Apps that prevent the screen from dimming (video players, browsers playing video) "
-                              "keep the time active even without keyboard/mouse input.")
+        tr.add(ActionRow("Count as idle after no input for", icon=symbolic("timer"), suffix=self.idle))
+        self.media = Switch()
+        self.media.setAccessibleName("Count videos and calls as active")
         self.media.toggled.connect(lambda v: self._save(media_counts_as_active=v))
-        f.addRow("", self.media)
+        tr.add(ActionRow("Count videos and calls as active",
+                         "While a video or call keeps the screen awake, time counts even without typing",
+                         suffix=self.media))
         self.theme = QComboBox()
-        self.theme.addItems(["dark", "light"])
-        self.theme.currentTextChanged.connect(self._theme_changed)
-        f.addRow("Dashboard theme", self.theme)
-        tr.lay.addLayout(f)
-        tr.lay.addStretch()
-        row.addWidget(tr, 1)
+        self.theme.addItem("Follow Ubuntu", "system")
+        self.theme.addItem("Dark", "dark")
+        self.theme.addItem("Light", "light")
+        self.theme.setAccessibleName("Appearance")
+        self.theme.currentIndexChanged.connect(lambda _i: self._theme_changed(self.theme.currentData()))
+        tr.add(ActionRow("Appearance", "Follows Ubuntu's style and accent colour by default",
+                         icon=symbolic("weather-clear-night"), suffix=self.theme))
+        self.body.addWidget(tr)
 
         # privacy
-        pr = Card("Privacy")
-        self.titles = QCheckBox("Record window titles, to show websites and documents")
+        pr = PrefGroup("Privacy")
+        self.titles = Switch()
+        self.titles.setAccessibleName("Record window titles")
         self.titles.toggled.connect(lambda v: self._save(store_titles=v))
-        pr.add(self.titles)
-        lab = QLabel("Never track these apps (one per line, part of the name is enough):")
-        lab.setObjectName("Muted")
-        lab.setWordWrap(True)
-        pr.add(lab)
+        pr.add(ActionRow("Record window titles", "Shows which websites and documents you used",
+                         icon=symbolic("security-high"), suffix=self.titles))
         self.excluded = QPlainTextEdit()
-        self.excluded.setPlaceholderText("e.g.\nKeePassXC\nBitwarden")
-        self.excluded.setFixedHeight(90)
-        pr.add(self.excluded)
+        self.excluded.setPlaceholderText("KeePassXC\nBitwarden")
+        self.excluded.setFixedHeight(84)
+        self.excluded.setAccessibleName("Apps never tracked")
         save_ex = QPushButton("Save list")
         save_ex.clicked.connect(self._save_excluded)
-        pr.add(save_ex)
-        note = QLabel("All data stays on this computer in an SQLite file. Nothing is ever uploaded.")
-        note.setObjectName("Faint")
-        note.setWordWrap(True)
-        pr.add(note)
-        row.addWidget(pr, 1)
-        self.body.addLayout(row)
+        ex_row = ActionRow("Never track these apps", "One per line. Part of the name is enough.")
+        ex_row.suffix.addWidget(self.excluded, 1)
+        ex_row.suffix.addWidget(save_ex, 0, Qt.AlignmentFlag.AlignBottom)
+        pr.add(ex_row)
+        self.body.addWidget(pr)
 
         # export
-        ex = Card("Export")
-        el = QHBoxLayout()
+        ex = PrefGroup("Export", "Save a report or your raw data as a file")
         self.ex_from = QDateEdit()
         self.ex_to = QDateEdit()
-        for d in (self.ex_from, self.ex_to):
+        for d, name in ((self.ex_from, "Export from"), (self.ex_to, "Export to")):
             d.setCalendarPopup(True)
             d.setDisplayFormat("d MMM yyyy")
+            d.setAccessibleName(name)
         self.ex_from.setDate(QDate.currentDate().addDays(-6))
         self.ex_to.setDate(QDate.currentDate())
+        ex.add(ActionRow("Days", icon=symbolic("month"), suffix=[self.ex_from, QLabel("to"), self.ex_to]))
         self.ex_fmt = QComboBox()
         self.ex_fmt.addItems(["PDF report", "HTML report", "Excel workbook (xlsx)", "CSV sessions", "JSON (everything)"])
+        self.ex_fmt.setAccessibleName("Export format")
         go = QPushButton("Export…")
-        go.setObjectName("Primary")
+        go.setObjectName("Suggested")
         go.clicked.connect(self._export)
-        el.addWidget(QLabel("From"))
-        el.addWidget(self.ex_from)
-        el.addWidget(QLabel("to"))
-        el.addWidget(self.ex_to)
-        el.addWidget(self.ex_fmt, 1)
-        el.addWidget(go)
-        ex.lay.addLayout(el)
+        ex.add(ActionRow("Format", suffix=[self.ex_fmt, go]))
         self.body.addWidget(ex)
 
         # data
-        da = Card("Data")
-        df = QFormLayout()
-        df.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        da = PrefGroup("Data")
         self.retention = QSpinBox()
         self.retention.setRange(0, 3650)
         self.retention.setSpecialValueText("Keep forever")
         self.retention.setSuffix(" days")
+        self.retention.setMinimumWidth(140)
         self.retention.valueChanged.connect(lambda v: self._save(retention_days=v))
-        df.addRow("Delete activity older than", self.retention)
-        da.lay.addLayout(df)
-        self.data_info = QLabel("")
-        self.data_info.setObjectName("Muted")
-        self.data_info.setWordWrap(True)
-        da.add(self.data_info)
-        dl = QHBoxLayout()
-        open_b = QPushButton("Open data folder")
-        open_b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(data_root()))))
-        del_today = QPushButton("Delete today's data")
-        del_today.setObjectName("Danger")
+        da.add(ActionRow("Delete activity older than", icon=symbolic("document-open-recent"),
+                         suffix=self.retention))
+        self.r_data = da.add(ActionRow("Stored activity", icon=symbolic("view-list")))
+        del_today = QPushButton("Delete today")
+        del_today.setObjectName("Destructive")
         del_today.clicked.connect(self._delete_today)
-        del_all = QPushButton("Delete ALL data")
-        del_all.setObjectName("Danger")
+        del_all = QPushButton("Delete everything")
+        del_all.setObjectName("Destructive")
         del_all.clicked.connect(self._delete_all)
-        dl.addWidget(open_b)
-        dl.addStretch()
-        dl.addWidget(del_today)
-        dl.addWidget(del_all)
-        da.lay.addLayout(dl)
+        da.add(ActionRow("Delete recorded activity", "Permanent. Your settings are kept.",
+                         icon=symbolic("user-trash"), suffix=[del_today, del_all]))
         self.body.addWidget(da)
 
         # system
-        sy = Card("System integration")
-        self.sys_info = QLabel("")
-        self.sys_info.setWordWrap(False)
-        self.sys_info.setTextFormat(Qt.TextFormat.RichText)
-        sy.add(self.sys_info)
-        sl = QHBoxLayout()
-        setup = QPushButton("Set up or repair tracking")
-        setup.setObjectName("Primary")
-        setup.clicked.connect(self._run_setup)
-        self.start_btn = QPushButton("Start tracker now")
+        sy = PrefGroup("System integration")
+        self.start_btn = QPushButton("Start")
         self.start_btn.clicked.connect(self._start_tracker)
-        sl.addWidget(setup)
-        sl.addWidget(self.start_btn)
-        sl.addStretch()
-        sy.lay.addLayout(sl)
-        about = QLabel(f"{APP_NAME} {__version__}, MIT License. Your data folder is {data_root()}")
-        about.setObjectName("Faint")
-        sy.add(about)
+        self.r_tracker = sy.add(ActionRow("Tracker", icon=symbolic("computer"), suffix=self.start_btn))
+        self.r_ext = sy.add(ActionRow("GNOME Shell extension", "Tells the tracker which window is in front",
+                                      icon=symbolic("view-grid")))
+        self.r_svc = sy.add(ActionRow("Start at login", "Runs as a background service for your user only",
+                                      icon=symbolic("power-profile-balanced")))
+        setup = QPushButton("Set up or repair")
+        setup.setObjectName("Suggested")
+        setup.clicked.connect(self._run_setup)
+        sy.add(ActionRow("Set up or repair tracking", "Installs the extension, the service and the app launcher",
+                         suffix=setup))
         self.body.addWidget(sy)
+        about = QLabel(f"{APP_NAME} {__version__} · MIT License")
+        about.setObjectName("Faint")
+        about.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.body.addWidget(about)
         self.body.addStretch()
         self._loading = False
 
@@ -255,7 +242,7 @@ class SettingsPage(Page):
         s = self.ctx.settings
         self.idle.setValue(max(1, int(s["idle_timeout"]) // 60))
         self.media.setChecked(bool(s["media_counts_as_active"]))
-        self.theme.setCurrentText(s.get("theme", "dark"))
+        self.theme.setCurrentIndex(max(0, self.theme.findData(s.get("theme", "system"))))
         self.titles.setChecked(bool(s["store_titles"]))
         self.excluded.setPlainText("\n".join(s["excluded_apps"]))
         self.retention.setValue(int(s["retention_days"]))
@@ -270,22 +257,24 @@ class SettingsPage(Page):
         span = ""
         if first:
             span = f" since {date.fromtimestamp(first):%-d %b %Y}"
-        self.data_info.setText(f"{db.row_count():,} sessions{span}, {size:.1f} MB, stored in {db.path}")
+        self.r_data.set(subtitle=f"{db.row_count():,} sessions{span}", value=f"{size:.1f} MB")
 
+        offline = installer.service_offline()
+        self.r_net.set(subtitle=("Blocked by the system: the tracker service can only use local sockets"
+                                 if offline else "No network code, but the service isn't locked down yet. "
+                                 "Run Set up or repair below."),
+                       value="Blocked" if offline else "Not locked", tone="good" if offline else "warn")
         st = tracker_status(db)
-        ext_installed = installer.EXT_DST.exists()
-        svc = installer.SERVICE_FILE.exists()
         backend = st["backend"] or "unknown"
-        lines = [
-            f"Tracker: <b>{'running' if st['running'] else 'not running'}</b>"
-            f" (detection: {backend})",
-            f"GNOME extension: {'installed' if ext_installed else 'not installed'}",
-            f"Autostart service: {'installed' if svc else 'not installed'}",
-        ]
+        self.r_tracker.set(subtitle=f"Window detection: {backend}" if st["running"] else "Not running",
+                           value="Running" if st["running"] else "", tone="good")
+        self.start_btn.setVisible(not st["running"])
+        ext = installer.EXT_DST.exists()
         if backend == "gnome-xwayland-only":
-            lines.append("<span style='color:#f59e0b'>The extension is not active yet – log out and back in.<br>"
-                         "Until then native Wayland apps show as “Unknown”.</span>")
-        self.sys_info.setText("<br>".join(lines))
-        self.sys_info.setMinimumHeight(self.sys_info.sizeHint().height())
-        self.start_btn.setEnabled(not st["running"])
+            self.r_ext.set(subtitle="Installed. Log out and back in to turn it on; until then some apps "
+                           "show as Unknown.", value="Waiting", tone="warn")
+        else:
+            self.r_ext.set(value="Installed" if ext else "Not installed", tone="good" if ext else "bad")
+        svc = installer.SERVICE_FILE.exists()
+        self.r_svc.set(value="On" if svc else "Off", tone="good" if svc else None)
         self.ex_to.setMaximumDate(QDate.currentDate())
