@@ -84,3 +84,38 @@ def test_exports_all_formats(db, tmp_path):
     data = json.loads((tmp_path / "r.json").read_text())
     assert data["summary"]["active_seconds"] == 3600 + 1800 + 2700 + 1800 + 1800
     assert len(data["sessions"]) == 5
+
+
+def test_insights(db):
+    from datetime import timedelta
+
+    day = date(2026, 3, 10)
+    rows = []
+    for i in range(14):
+        d = day - timedelta(days=i)
+        base = datetime(d.year, d.month, d.day).timestamp()
+        rows.append((base + 10 * 3600, base + 12 * 3600, "Code", "code", "a.py", "active"))  # 10-12 productive
+        rows.append((base + 23.75 * 3600, base + 23.95 * 3600, "Firefox", "firefox", "YouTube", "active"))
+        if i < 7:  # distraction grew this week
+            rows.append((base + 20 * 3600, base + 21 * 3600, "Firefox", "firefox", "YouTube", "active"))
+    rows.append((datetime(2026, 3, 10, 14).timestamp(), datetime(2026, 3, 10, 15).timestamp(),
+                 "Weird Tool", "weird", "", "active"))
+    db.insert_many(rows)
+    s = default_settings()
+    s["daily_goal_minutes"] = 60
+    notes = Analytics(db, s).insights(day, limit=10)
+    text = " | ".join(notes)
+    assert "Firefox took 1h 12m" in text
+    assert "days in a row at your focus goal" in text
+    assert "more than the week before" in text
+    assert "10:00 to 12:00" in text
+    assert "after 23:30 on 7 of the last 7 nights" in text
+    assert "Weird Tool" in text
+
+
+def test_focus_meta_helpers(db):
+    assert db.focus_remaining() == 0
+    db.start_focus(25)
+    assert 1490 < db.focus_remaining() <= 1500
+    db.stop_focus()
+    assert db.focus_remaining() == 0

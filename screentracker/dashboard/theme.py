@@ -82,6 +82,7 @@ QLabel#FigValue {{ font-size: 16px; font-weight: 700; }}
 QLabel#FigNote {{ color: {t.faint}; font-size: 13px; }}
 QLabel#Good {{ color: {t.good}; font-size: 13px; }}
 QLabel#Bad {{ color: {t.bad}; font-size: 13px; }}
+QLabel#Insight {{ border-width: 0 0 0 3px; border-style: solid; border-color: {t.brass}; padding: 3px 0 3px 12px; font-size: 15px; }}
 QLabel#BigFig {{ font-size: 30px; font-weight: 300; }}
 
 QPushButton {{

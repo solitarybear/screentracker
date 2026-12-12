@@ -111,6 +111,11 @@ def cmd_report(args) -> int:
     top = apps[0].seconds if apps else 1
     for a in apps:
         print(f"  {a.app[:22]:<23}{format_duration(a.seconds):>9}  {_bar(a.seconds / top, 18)}  {a.category}")
+    notes = an.insights(last)
+    if notes:
+        print("\n  Insights")
+        for n in notes:
+            print(f"  - {n}")
     print()
     return 0
 
@@ -160,6 +165,28 @@ def cmd_demo(args) -> int:
     if args.no_gui:
         return 0
     return cmd_dashboard(args)
+
+
+def cmd_focus(args) -> int:
+    from screentracker.analytics.engine import tracker_status
+
+    db, _ = _analytics()
+    if args.minutes == "stop":
+        db.stop_focus()
+        print("Focus block ended.")
+        return 0
+    if args.minutes is None:
+        left = db.focus_remaining()
+        print(f"Focus block: {format_duration(left)} left." if left else "No focus block running.")
+        return 0
+    if not args.minutes.isdigit() or not 1 <= int(args.minutes) <= 240:
+        print("Give the length in minutes (1-240), or 'stop'.")
+        return 2
+    db.start_focus(int(args.minutes))
+    print(f"Focus block started: {args.minutes} min. You'll be nudged if you open a distracting app.")
+    if not tracker_status(db)["running"]:
+        print("Note: the tracker isn't running, so there will be no nudges. Start it with `screentracker setup`.")
+    return 0
 
 
 def cmd_purge(args) -> int:
@@ -213,6 +240,10 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--days", type=int, default=21)
     d.add_argument("--no-gui", action="store_true")
     d.set_defaults(func=cmd_demo)
+
+    f = sub.add_parser("focus", help="start a focus block (e.g. `focus 25`), `focus stop`, or show time left")
+    f.add_argument("minutes", nargs="?", help="length in minutes, or 'stop'")
+    f.set_defaults(func=cmd_focus)
 
     pg = sub.add_parser("purge", help="delete old data")
     pg.add_argument("--before", help="delete everything before this day")

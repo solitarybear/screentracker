@@ -80,10 +80,33 @@ class OverviewPage(Page):
         goal_row.addWidget(self.goal_note)
         right.addSpacing(4)
         right.addLayout(goal_row)
+
+        focus_row = QHBoxLayout()
+        self.focus_lbl = QLabel("")
+        self.focus_lbl.setObjectName("FigLabel")
+        focus_row.addWidget(self.focus_lbl)
+        focus_row.addStretch()
+        self.focus_btns = []
+        for mins in (25, 50, 90):
+            b = QPushButton(f"{mins} min")
+            b.setToolTip(f"Start a {mins}-minute focus block; you'll be nudged if you open a distracting app")
+            b.clicked.connect(lambda _=False, m=mins: self._start_focus(m))
+            focus_row.addWidget(b)
+            self.focus_btns.append(b)
+        self.focus_stop = QPushButton("End focus block")
+        self.focus_stop.clicked.connect(self._stop_focus)
+        focus_row.addWidget(self.focus_stop)
+        right.addLayout(focus_row)
         right.addStretch()
         row.addLayout(right, 1)
         hero.lay.addLayout(row)
         self.body.addWidget(hero)
+
+        self.insights_card = Card("What stands out")
+        self.insights_box = QVBoxLayout()
+        self.insights_box.setSpacing(10)
+        self.insights_card.lay.addLayout(self.insights_box)
+        self.body.addWidget(self.insights_card)
 
         hourly_card = Card("Hour by hour", subtitle="Active minutes in each hour")
         self.hourly = StackedBarChart(min_height=220, unit="minutes")
@@ -112,6 +135,22 @@ class OverviewPage(Page):
         self.body.addLayout(grid)
         self.body.addStretch()
         self._sync_date_edit()
+
+    def _start_focus(self, minutes: int):
+        self.ctx.db.start_focus(minutes)
+        self._refresh_focus()
+
+    def _stop_focus(self):
+        self.ctx.db.stop_focus()
+        self._refresh_focus()
+
+    def _refresh_focus(self):
+        left = self.ctx.db.focus_remaining()
+        self.focus_lbl.setText(f"Focus block running, {format_duration(left)} left" if left
+                               else "Start a focus block")
+        for b in self.focus_btns:
+            b.setVisible(not left)
+        self.focus_stop.setVisible(bool(left))
 
     def set_day(self, day: date):
         day = min(day, date.today())
@@ -181,6 +220,20 @@ class OverviewPage(Page):
             self.goal_lbl.setText("No focus goal set")
             self.goal_bar.setVisible(False)
             self.goal_note.setText("")
+
+        self._refresh_focus()
+        while self.insights_box.count():
+            w = self.insights_box.takeAt(0).widget()
+            if w:
+                w.hide()
+                w.deleteLater()
+        notes = an.insights(day)
+        for note in notes:
+            lbl = QLabel(note)
+            lbl.setObjectName("Insight")
+            lbl.setWordWrap(True)
+            self.insights_box.addWidget(lbl)
+        self.insights_card.setVisible(bool(notes))
 
         hourly = an.hourly(day)
         cur_hour = datetime.now().hour if is_today else None

@@ -22,6 +22,13 @@ desktop dashboard. It can also nudge you with break reminders, daily limits and 
   - *Trends*: 7/14/30/90-day stacked chart, comparison with the previous period, average day and weekday patterns.
   - *Activity log*: a timeline of the day and a searchable list of every session; delete sessions you don't want kept.
   - *Categories*, *Goals & limits*, *Settings*.
+- **Focus blocks**: start a 25, 50 or 90 minute block from the Today page or `screentracker focus 25`.
+  Open a distracting app during the block and you get a nudge (at most every 2 minutes); when it ends
+  you get a recap of how much of it went to productive work.
+- **Insights**: plain sentences worked out from your last two weeks: your most productive hours,
+  your biggest distraction, goal streaks, distraction trends, constant app switching, late nights
+  and apps that still need a category. Shown on the Today page and at the end of `screentracker report`.
+- **Morning recap**: one notification with yesterday's active time, productive share and top app.
 - **Wellbeing**: break reminders (default: after 50 min of continuous use), daily limits per app
   or category (warnings at 80% and 100%), and a daily productive-time goal, all shown as desktop notifications.
 - **Export**: PDF report, HTML report, Excel workbook, CSV sessions, JSON.
@@ -57,6 +64,7 @@ Uninstall (keeps your data): `./scripts/uninstall.sh`
 | `screentracker report` | today's report in the terminal (`--day yesterday`, `--week`, `--month`, `--days 30`, `--from 2026-01-01 --to 2026-01-31`) |
 | `screentracker export -f pdf --week` | export (`csv`, `json`, `xlsx`, `html`, `pdf`) to `~/.local/share/ScreenTracker/exports` or `-o FILE` |
 | `screentracker demo` | explore the dashboard on 3 weeks of generated data (separate database, your real data is untouched) |
+| `screentracker focus 25` | start a 25-minute focus block (`focus stop` ends it, `focus` shows time left) |
 | `screentracker daemon` | run the tracker in the foreground (the service does this for you) |
 | `screentracker purge --before 2026-01-01` | delete old data (`--all` for everything) |
 | `screentracker setup` / `uninstall` | (re)install or remove extension, service and launcher |
@@ -79,7 +87,7 @@ Service logs: `journalctl --user -u screentracker -f` and `~/.local/share/Screen
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest            # 31 tests: tracker logic, analytics, config, exports, GUI smoke test
+.venv/bin/pytest            # 35 tests: tracker logic, analytics, config, exports, GUI smoke test
 .venv/bin/ruff check screentracker tests
 ```
 

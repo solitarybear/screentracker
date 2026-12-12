@@ -172,3 +172,29 @@ def test_pretty_app_names():
     assert _pretty_app_name("", "org.gnome.Nautilus.desktop", "") == "Nautilus"
     assert _pretty_app_name("", "", "gnome-terminal-server") == "Gnome Terminal Server"
     assert _pretty_app_name("", "", "") == "Unknown"
+
+
+def test_focus_block_nudges_and_recaps(db, config):
+    tracker, probe, clock, notifier = make(db, config, break_reminder_minutes=0)
+    db.set_meta("focus_start", str(clock.now))
+    db.set_meta("focus_end", str(clock.now + 300))
+    run(tracker, clock, 60)  # productive work: no nudge
+    assert not any("Focus block:" in t for t, _ in notifier.sent)
+    probe.window = WindowInfo("Firefox", "firefox", "Cats - YouTube")
+    run(tracker, clock, 130)  # distracted: nudged, then again after FOCUS_NUDGE_EVERY
+    assert sum("Focus block:" in t for t, _ in notifier.sent) == 2
+    run(tracker, clock, 120)  # block ends
+    recap = [b for t, b in notifier.sent if t == "Focus block finished"]
+    assert len(recap) == 1 and "20%" in recap[0]  # 60 s of 300 s productive
+    assert db.get_meta("focus_end") == ""
+
+
+def test_daily_recap_once(db, config):
+    yesterday = T0 - 86400
+    db.insert_many([(yesterday, yesterday + 3600, "Code", "code", "x.py", "active")])
+    tracker, probe, clock, notifier = make(db, config, break_reminder_minutes=0, daily_goal_minutes=0)
+    run(tracker, clock, 5)
+    tracker2 = Tracker(db, probe, config, notifier=notifier, clock=clock)
+    run(tracker2, clock, 5)  # a restart must not repeat it
+    recaps = [b for t, b in notifier.sent if t == "Yesterday on screen"]
+    assert recaps == ["1h 0m active, 100% productive. Most time in Code."]

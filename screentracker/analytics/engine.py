@@ -7,7 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from screentracker.common.timeutil import day_bounds, day_of, days_between, range_bounds
+from screentracker.common.timeutil import day_bounds, day_of, days_between, format_duration, range_bounds
 from screentracker.database import Activity, Database
 
 from .categories import Categorizer
@@ -305,6 +305,89 @@ class Analytics:
             out[s.category] += s.duration
             out["__productive__" if self.cat.category_type(s.category) == "productive" else "__other__"] += s.duration
         return dict(out)
+
+    def kind_seconds(self, start: float, end: float) -> dict[str, float]:
+        """Active seconds per category type (productive / neutral / distracting) in a time range."""
+        out: dict[str, float] = defaultdict(float)
+        for s in self.segments(start, end, "active"):
+            out[self.cat.category_type(s.category)] += s.duration
+        return dict(out)
+
+    def insights(self, day: date, limit: int = 4) -> list[str]:
+        """Plain-language observations from the 14 days up to ``day``, most useful first."""
+        out: list[str] = []
+        first = day - timedelta(days=13)
+        segs = self.segments(*range_bounds(first, day), "active")
+        if not segs:
+            return out
+
+        # biggest distraction on the day itself
+        for a in self.by_app(day, limit=5):
+            if self.cat.category_type(a.category) == "distracting" and a.seconds >= 1800:
+                out.append(f"{a.app} took {format_duration(a.seconds)} on this day, your biggest distraction.")
+                break
+
+        # focus goal streak, counted back from the day (today may still be in progress)
+        goal = int(self.settings.get("daily_goal_minutes") or 0) * 60
+        if goal:
+            totals = {t.day: t for t in self.daily_totals(first, day)}
+            d, streak = day, 0
+            if totals[d].productive < goal and d == date.today():
+                d -= timedelta(days=1)
+            while d in totals and totals[d].productive >= goal:
+                streak += 1
+                d -= timedelta(days=1)
+            if streak >= 2:
+                out.append(f"{streak} days in a row at your focus goal. Keep the streak going.")
+
+        # distraction trend: last 7 days against the 7 before
+        week = self.daily_totals(first, day)
+        now7, prev7 = sum(t.distracting for t in week[7:]), sum(t.distracting for t in week[:7])
+        if prev7 >= 1800 and abs(now7 - prev7) >= max(1800, 0.15 * prev7):
+            pct = abs(now7 - prev7) / prev7 * 100
+            if now7 > prev7:
+                out.append(f"Distracting apps took {format_duration(now7)} in the last 7 days, "
+                           f"{pct:.0f}% more than the week before.")
+            else:
+                out.append(f"Distracting time fell {pct:.0f}% on the week before. Whatever you changed is working.")
+
+        # constant switching
+        summ = self.summary(day)
+        if summ.active >= 3600 and summ.switches / (summ.active / 3600) >= 25:
+            out.append(f"You switched apps about {summ.switches / (summ.active / 3600):.0f} times an hour. "
+                       "A focus block keeps you on one task.")
+
+        # best two-hour window for productive work
+        prod = [0.0] * 24
+        late_days: set[date] = set()
+        for s in segs:
+            t = s.start
+            while t < s.end:
+                dt = datetime.fromtimestamp(t)
+                chunk_end = min(s.end, (dt.replace(minute=0, second=0, microsecond=0)
+                                        + timedelta(hours=1)).timestamp())
+                if self.cat.category_type(s.category) == "productive":
+                    prod[dt.hour] += chunk_end - t
+                if dt.hour < 4 or (dt.hour == 23 and dt.minute >= 30):
+                    late_days.add((dt - timedelta(hours=4)).date())  # 01:00 belongs to the night before
+                t = chunk_end
+        h = max(range(23), key=lambda i: prod[i] + prod[i + 1])
+        if prod[h] + prod[h + 1] >= 3600:
+            out.append(f"Your most productive hours are {h:02d}:00 to {h + 2:02d}:00. "
+                       "Keep them free for deep work.")
+
+        # late nights in the last week
+        late = sum(1 for d in late_days if (day - d).days < 7)
+        if late >= 3:
+            out.append(f"You were at the screen after 23:30 on {late} of the last 7 nights.")
+
+        # apps that still need a category
+        uncat = [a for a in self.by_app(day - timedelta(days=6), day) if a.category == "Uncategorized"]
+        if sum(a.seconds for a in uncat) >= 1800:
+            names = ", ".join(a.app for a in uncat[:2])
+            out.append(f"{format_duration(sum(a.seconds for a in uncat))} went to apps without a category "
+                       f"({names}). Sort them in Categories so your numbers are right.")
+        return out[:limit]
 
 
 def tracker_status(db: Database) -> dict:

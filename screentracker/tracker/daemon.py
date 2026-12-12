@@ -14,7 +14,7 @@ import signal
 import threading
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from loguru import logger
 
@@ -37,6 +37,7 @@ UNKNOWN_WINDOW = WindowInfo("Unknown", "unknown", "")
 CONFIG_CHECK_INTERVAL = 5.0
 GOALS_CHECK_INTERVAL = 60.0
 MIN_SESSION = 0.5  # sessions shorter than this are dropped
+FOCUS_NUDGE_EVERY = 120.0  # seconds between "you drifted" reminders during a focus block
 MEDIA_MAX_IDLE = 3 * 3600  # an idle inhibitor (video) is trusted for at most this long
 
 
@@ -78,6 +79,7 @@ class Tracker:
         self.last_runtime = None
         self.continuous_since: float | None = None
         self.last_inhibited = 0.0
+        self.last_focus_nudge = 0.0
         self.notified: set[str] = set()
         self.notified_day: date | None = None
         self.state = "starting"
@@ -171,6 +173,7 @@ class Tracker:
             self.current = _Session(start, now, win.app, win.app_id, title, state)
 
         self._track_breaks(now, idle, state)
+        self._track_focus(now, win, title, state)
         self._track_runtime(now)
         self._set_state(state, now)
         self.last_sample = now
@@ -262,11 +265,55 @@ class Tracker:
             )
             self.continuous_since = now
 
+    def _track_focus(self, now: float, win: WindowInfo, title: str, state: str) -> None:
+        """Focus blocks are started from the dashboard or CLI by writing focus_start/focus_end to meta."""
+        try:
+            end = float(self.db.get_meta("focus_end", "") or 0)
+        except ValueError:
+            end = 0.0
+        if not end:
+            return
+        if now < end:
+            cat = self.analytics.cat.categorize(win.app, win.app_id, title)
+            if (state == "active" and self.analytics.cat.category_type(cat) == "distracting"
+                    and now - self.last_focus_nudge >= FOCUS_NUDGE_EVERY):
+                self.last_focus_nudge = now
+                self.notifier.send(f"Focus block: {win.app} is a distraction",
+                                   f"{format_duration(end - now)} left. Switch back when you're ready.")
+            return
+        start = float(self.db.get_meta("focus_start", "") or end)
+        self.db.set_meta("focus_end", "")
+        self.analytics.extra = [self.current.as_activity()] if self.current else []
+        kinds = self.analytics.kind_seconds(start, end)
+        self.analytics.extra = []
+        active = sum(kinds.values())
+        share = 100 * kinds.get("productive", 0.0) / active if active else 0.0
+        self.notifier.send("Focus block finished",
+                           f"{format_duration(end - start)} block, {share:.0f}% of it on productive work. "
+                           "Take a short break.")
+
+    def _daily_recap(self, today: date) -> None:
+        """Once a day, summarise yesterday (sent at the first goals check of the day)."""
+        yesterday = today - timedelta(days=1)
+        if self.db.get_meta("recap_day") == yesterday.isoformat():
+            return
+        self.db.set_meta("recap_day", yesterday.isoformat())
+        s = self.analytics.summary(yesterday)
+        if s.active < 600:
+            return
+        top = self.analytics.by_app(yesterday, limit=1)
+        self.notifier.send(
+            "Yesterday on screen",
+            f"{format_duration(s.active)} active, {s.productive_share:.0f}% productive"
+            + (f". Most time in {top[0].app}." if top else "."),
+        )
+
     def _check_goals(self, now: float) -> None:
         today = day_of(now)
         if self.notified_day != today:
             self.notified_day = today
             self.notified = set()
+            self._daily_recap(today)
         limits: dict[str, int] = self.settings.get("daily_limits") or {}
         goal = int(self.settings.get("daily_goal_minutes") or 0)
         if not limits and not goal:

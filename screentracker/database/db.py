@@ -152,6 +152,27 @@ class Database:
                 [("heartbeat", str(time.time())), ("backend", backend), ("tracker_state", state)],
             )
 
+    # ---------------------------------------------------------- focus blocks
+    def start_focus(self, minutes: int) -> float:
+        now = time.time()
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [("focus_start", str(now)), ("focus_end", str(now + minutes * 60))],
+            )
+        return now + minutes * 60
+
+    def stop_focus(self) -> None:
+        """End early; the tracker sends the recap on its next sample."""
+        if self.focus_remaining() > 0:
+            self.set_meta("focus_end", str(time.time()))
+
+    def focus_remaining(self) -> float:
+        try:
+            return max(0.0, float(self.get_meta("focus_end", "") or 0) - time.time())
+        except ValueError:
+            return 0.0
+
     # --------------------------------------------------------------- reading
     def fetch_activity(self, start: float, end: float, state: str | None = None) -> list[Activity]:
         """Every row overlapping ``[start, end)`` (not clipped)."""
