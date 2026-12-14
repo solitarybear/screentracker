@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from screentracker.paths import log_path
+from screentracker.paths import IS_WINDOWS, log_path
 
 CRASH_DIR = Path("/var/crash")
 _LOG_LINE = re.compile(r"^(\S+ \S+) \| (WARNING|ERROR|CRITICAL)\s*\| [^-]+- (.*)$")
@@ -49,6 +49,11 @@ def _run(cmd: list[str], timeout: float = 6.0) -> str:
 
 
 def boot_time() -> float | None:
+    if IS_WINDOWS:
+        import ctypes
+
+        ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        return time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000.0
     try:
         for line in Path("/proc/stat").read_text().splitlines():
             if line.startswith("btime "):
@@ -116,7 +121,7 @@ def app_log_problems(limit: int = 12) -> list[tuple[str, str, str]]:
     for name in ("tracker.log", "dashboard.log", "application.log"):
         f = log_path() / name
         try:
-            lines = f.read_text(errors="replace").splitlines()[-4000:]
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()[-4000:]
         except OSError:
             continue
         for line in lines:
@@ -128,6 +133,8 @@ def app_log_problems(limit: int = 12) -> list[tuple[str, str, str]]:
 
 
 def collect() -> Health:
+    if IS_WINDOWS:  # services, crash reports and the journal are Linux things
+        return Health(boot_time=boot_time(), journal_readable=False, app_log=app_log_problems())
     sources, total, readable = journal_errors()
     return Health(boot_time=boot_time(), failed_units=failed_units(), crashes=recent_crashes(),
                   error_sources=sources, error_total=total, journal_readable=readable,

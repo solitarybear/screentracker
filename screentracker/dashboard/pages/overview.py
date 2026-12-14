@@ -19,6 +19,8 @@ def _icon_button(icon: str, tip: str) -> QPushButton:
     b = QPushButton()
     b.setObjectName("Flat")
     b.setIcon(symbolic(icon))
+    if b.icon().isNull():  # no icon theme (Windows): plain arrows
+        b.setText({"go-previous": "‹", "go-next": "›"}.get(icon, "•"))
     b.setToolTip(tip)
     b.setAccessibleName(tip)
     b.setFixedSize(36, 34)
@@ -165,7 +167,7 @@ class OverviewPage(Page):
         day, today = self.day, date.today()
         is_today = day == today
         self.h1.setText("Today" if is_today else "Yesterday" if day == today - timedelta(days=1)
-                        else day.strftime("%A %-d %B"))
+                        else f"{day:%A} {day.day} {day:%B}")
         s = an.summary(day)
         prev = an.summary(day - timedelta(days=1))
 

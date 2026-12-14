@@ -9,8 +9,8 @@
 - `screentracker/config/`: `defaults.py` (categories and rules), `manager.py`
 - `screentracker/installer.py`: extension, systemd service, launcher
 - `screentracker/common/`: logging, time helpers, demo data
-- `resources/gnome-extension/`: GNOME Shell extension
-- `resources/icons/screentracker.svg`: app icon
+- `screentracker/resources/gnome-extension/`: GNOME Shell extension
+- `screentracker/resources/icons/screentracker.svg`: app icon
 - `scripts/install.sh`, `scripts/uninstall.sh`
 - `packaging/screentracker.service.example`: generated systemd unit, for reference
 - `tests/`: pytest suite

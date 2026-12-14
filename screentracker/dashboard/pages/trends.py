@@ -99,7 +99,7 @@ class TrendsPage(Page):
         best = max(totals, key=lambda d: d.productive, default=None)
         if best and best.productive > 0:
             self.r_best.set(subtitle=f"{format_duration(best.productive)} of productive work",
-                            value=best.day.strftime("%a %-d %b"), strong=True)
+                            value=f"{best.day:%a} {best.day.day} {best.day:%b}", strong=True)
         else:
             self.r_best.set(subtitle="", value="–")
         apps = an.by_app(first, last)

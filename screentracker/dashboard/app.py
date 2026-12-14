@@ -25,7 +25,7 @@ from PyQt6.QtWidgets import (
 
 from screentracker.analytics.engine import tracker_status
 from screentracker.common.timeutil import format_duration
-from screentracker.paths import RESOURCES_DIR
+from screentracker.paths import IS_WINDOWS, RESOURCES_DIR
 from screentracker.version import APP_NAME
 
 from . import theme
@@ -70,7 +70,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.resize(1320, 900)
         self.setMinimumSize(QSize(1040, 700))
-        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)  # GNOME style: our header bar is the title bar
+        self.csd = not IS_WINDOWS  # GNOME style: our header bar is the title bar; Windows keeps its own frame
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, self.csd)
         self._drag = HeaderDrag(self)
         root = QWidget()
         root.setObjectName("Root")
@@ -94,7 +95,8 @@ class MainWindow(QMainWindow):
         brand = QLabel(APP_NAME)
         brand.setObjectName("SidebarTitle")
         tl.addWidget(brand, 1, Qt.AlignmentFlag.AlignCenter)
-        top.installEventFilter(self._drag)
+        if self.csd:
+            top.installEventFilter(self._drag)
         sl.addWidget(top)
         sl.addSpacing(8)
 
@@ -129,6 +131,8 @@ class MainWindow(QMainWindow):
         self.pages = [(name, page) for name, _icon, page in self.pages]
         self.win_buttons = []
         for _name, page in self.pages:
+            if not self.csd:
+                continue
             page.header_bar.installEventFilter(self._drag)
             wb = WindowButtons(self)
             page.window_slot.addWidget(wb)
@@ -164,7 +168,7 @@ class MainWindow(QMainWindow):
 
         lay.addWidget(side)
         lay.addWidget(self.stack, 1)
-        self.grips = ResizeGrips(self)
+        self.grips = ResizeGrips(self) if self.csd else None
 
         ctx.settings_changed.connect(self._on_settings_changed)
         ctx.data_changed.connect(self._on_data_changed)
@@ -212,11 +216,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------- window
     def resizeEvent(self, ev):  # noqa: N802 - Qt API
         super().resizeEvent(ev)
-        self.grips.place()
+        if self.grips:
+            self.grips.place()
 
     def changeEvent(self, ev):  # noqa: N802 - Qt API
         super().changeEvent(ev)
-        if ev.type() == ev.Type.WindowStateChange:
+        if ev.type() == ev.Type.WindowStateChange and self.grips:
             self.grips.place()
             for wb in self.win_buttons:
                 wb.repaint_icons()

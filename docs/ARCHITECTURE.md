@@ -35,7 +35,7 @@
 | `screentracker/dashboard/` | GUI: `app.py` (window, sidebar, auto-refresh), `pages/*`, `widgets.py` (charts drawn with QPainter, no chart dependency), `theme.py`. |
 | `screentracker/export/` | Report builders. PDF is rendered from the HTML report with Qt. |
 | `screentracker/installer.py` | Per-user setup: extension, systemd unit, .desktop launcher. |
-| `resources/gnome-extension/` | GNOME Shell 45+ extension (ESM). |
+| `screentracker/resources/gnome-extension/` | GNOME Shell 45+ extension (ESM). |
 
 ## Reliability notes
 

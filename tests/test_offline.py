@@ -15,7 +15,7 @@ NETWORK = re.compile(
 
 def test_no_network_code_in_source():
     hits = [f"{p.relative_to(SRC)}: {m.group(0).strip()}" for p in SRC.rglob("*.py")
-            for m in NETWORK.finditer(p.read_text())]
+            for m in NETWORK.finditer(p.read_text(encoding="utf-8"))]
     assert hits == []
 
 

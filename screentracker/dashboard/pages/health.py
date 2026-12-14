@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QPushButton
 from screentracker import health
 from screentracker.analytics.engine import tracker_status
 from screentracker.common.timeutil import format_duration
-from screentracker.paths import log_path
+from screentracker.paths import IS_WINDOWS, log_path
 
 from ..adw import ActionRow, PrefGroup, symbolic
 from .base import Page
@@ -20,7 +20,7 @@ from .base import Page
 
 def _when(ts: float) -> str:
     d = datetime.fromtimestamp(ts)
-    return d.strftime("%H:%M") if d.date() == datetime.now().date() else d.strftime("%a %-d %b, %H:%M")
+    return f"{d:%H:%M}" if d.date() == datetime.now().date() else f"{d:%a} {d.day} {d:%b, %H:%M}"
 
 
 class HealthPage(Page):
@@ -35,12 +35,15 @@ class HealthPage(Page):
         self.header.addWidget(again)
 
         self.overview = PrefGroup(description="Read from this computer's own logs. Nothing is sent anywhere.")
-        self.r_up = self.overview.add(ActionRow("Computer on for", icon=symbolic("power-profile-balanced")))
-        self.r_failed = self.overview.add(ActionRow("Failed services", icon=symbolic("dialog-warning")))
-        self.r_crash = self.overview.add(ActionRow("Program crashes", "In the last 7 days",
-                                                   icon=symbolic("dialog-warning")))
-        self.r_errors = self.overview.add(ActionRow("Errors logged since startup", icon=symbolic("view-list")))
-        self.r_tracker = self.overview.add(ActionRow("ScreenTracker", icon=symbolic("computer")))
+        self.r_up = ActionRow("Computer on for", icon=symbolic("power-profile-balanced"))
+        self.r_failed = ActionRow("Failed services", icon=symbolic("dialog-warning"))
+        self.r_crash = ActionRow("Program crashes", "In the last 7 days", icon=symbolic("dialog-warning"))
+        self.r_errors = ActionRow("Errors logged since startup", icon=symbolic("view-list"))
+        self.r_tracker = ActionRow("ScreenTracker", icon=symbolic("computer"))
+        linux_only = (self.r_failed, self.r_crash, self.r_errors)  # Windows has only the uptime and our own log
+        for row in (self.r_up, *linux_only, self.r_tracker):
+            if not (IS_WINDOWS and row in linux_only):
+                self.overview.add(row)
         self.body.addWidget(self.overview)
 
         self.failed = PrefGroup("Failed services", "These system services stopped with an error. "

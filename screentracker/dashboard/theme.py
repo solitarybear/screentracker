@@ -1,17 +1,18 @@
 """Design tokens and Qt style sheet, modelled on Ubuntu Settings (GNOME / Yaru).
 
-The default theme follows the desktop: dark or light from the GNOME colour scheme,
-and the accent from the Yaru accent the user picked.
+The default theme follows the desktop: dark or light from the GNOME colour scheme (Windows: the
+app mode in Personalisation), and the accent the user picked.
 """
 
 from __future__ import annotations
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from dataclasses import dataclass, replace
 
-FONT_STACK = "'Ubuntu Sans', 'Ubuntu', 'Cantarell', 'Noto Sans', sans-serif"
+FONT_STACK = "'Ubuntu Sans', 'Ubuntu', 'Cantarell', 'Noto Sans', 'Segoe UI', sans-serif"
 
 # Yaru accent colours (Ubuntu 23.10+ "Appearance > Colour")
 YARU_ACCENTS = {
@@ -81,8 +82,31 @@ def _gsetting_ns(schema: str, key: str) -> str:
     return out.strip().strip("'")
 
 
+def abgr_to_hex(value: int) -> str:
+    """Windows stores the accent as 0xAABBGGRR."""
+    return f"#{value & 0xFF:02X}{(value >> 8) & 0xFF:02X}{(value >> 16) & 0xFF:02X}"
+
+
+def _windows_theme() -> Theme:
+    import winreg
+
+    def read(path: str, name: str):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                return winreg.QueryValueEx(key, name)[0]
+        except OSError:
+            return None
+
+    light = read(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme")
+    accent = read(r"Software\Microsoft\Windows\DWM", "AccentColor")
+    base = DARK if light == 0 else LIGHT
+    return replace(base, accent=abgr_to_hex(accent) if isinstance(accent, int) else "#0078D4")
+
+
 def system_theme() -> Theme:
-    """Dark/light and accent as set in Ubuntu Settings > Appearance."""
+    """Dark/light and accent as set in Ubuntu Settings > Appearance (or Windows Personalisation)."""
+    if sys.platform == "win32":
+        return _windows_theme()
     gtk = _gsetting("gtk-theme")  # e.g. Yaru-bark-dark
     dark = _gsetting("color-scheme") == "prefer-dark" or gtk.endswith("-dark")
     variant = gtk.removeprefix("Yaru").removesuffix("-dark").strip("-") if gtk.startswith("Yaru") else ""

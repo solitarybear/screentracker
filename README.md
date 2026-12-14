@@ -1,15 +1,15 @@
 # ScreenTracker
 
-A privacy-first, **fully offline** screen time tracker for Ubuntu (GNOME, Wayland or X11).
+A privacy-first, **fully offline** screen time tracker for Ubuntu (GNOME, Wayland or X11) and Windows 10/11.
 It records which app/window you actually use, separates *active* time from *idle* time,
 categorises everything as productive / neutral / distracting, and shows it in a fast
 desktop dashboard. It can also nudge you with break reminders, daily limits and a focus goal.
 
 ![Today page](docs/screenshots/overview.png)
 
-**It never touches the internet.** ScreenTracker has no network code at all, and the background
-tracker runs under a systemd rule (`RestrictAddressFamilies=AF_UNIX`) that makes the kernel refuse
-any network connection from it. Everything it records stays in one SQLite file on your computer.
+**It never touches the internet.** ScreenTracker has no network code at all. On Linux the background
+tracker also runs under a systemd rule (`RestrictAddressFamilies=AF_UNIX`) that makes the kernel refuse
+any network connection from it (Windows has no such per-program lock without admin rights). Everything it records stays in one SQLite file on your computer.
 A test (`tests/test_offline.py`) fails the build if network code is ever added.
 
 ## Features
@@ -30,7 +30,7 @@ A test (`tests/test_offline.py`) fails the build if network code is ever added.
   - *Activity log*: a timeline of the day and a searchable list of every session; delete sessions you don't want kept.
   - *System health*: failed system services, program crashes from the last 7 days, the programs
     logging the most errors since startup, and ScreenTracker's own warnings. All read locally from
-    the systemd journal and `/var/crash`.
+    the systemd journal and `/var/crash`. On Windows it shows the uptime and ScreenTracker's own warnings.
   - *Categories*, *Goals & limits*, *Settings* (including proof that the tracker is cut off from the network).
 - **Focus blocks**: start a 25, 50 or 90 minute block from the Today page or `screentracker focus 25`.
   Open a distracting app during the block and you get a nudge (at most every 2 minutes); when it ends
@@ -43,10 +43,32 @@ A test (`tests/test_offline.py`) fails the build if network code is ever added.
   or category (warnings at 80% and 100%), and a daily productive-time goal, all shown as desktop notifications.
 - **Export**: PDF report, HTML report, Excel workbook, CSV sessions, JSON.
 - **CLI**: `status`, `report`, `export`, `purge`, … for the terminal.
-- **Privacy**: data lives in `~/.local/share/ScreenTracker/` as SQLite. Nothing is uploaded. You can
+- **Privacy**: data lives in `~/.local/share/ScreenTracker/` (Windows: `%LOCALAPPDATA%\ScreenTracker\`) as SQLite. Nothing is uploaded. You can
   turn off title recording, exclude apps (password managers etc.), set automatic retention, or delete data.
 
 ## Install
+
+### Windows 10 / 11
+
+1. Download `ScreenTracker-vX.Y.Z-windows.zip` from the [latest release](https://github.com/solitarybear/screentracker/releases/latest).
+2. Unzip it anywhere you like (for example `Documents\ScreenTracker`) and open `ScreenTracker.exe`.
+   Windows may warn that the app is from an unknown publisher (it isn't code-signed): choose
+   **More info → Run anyway**.
+3. In **Settings → System integration**, click **Set up or repair**. This starts the tracker,
+   starts it again every time you sign in, and adds ScreenTracker to the Start menu. No admin rights needed.
+
+To remove it, open a terminal in that folder and run `.\ScreenTracker.exe uninstall`: it stops the
+tracker and removes the sign-in entry and the Start menu shortcut. Then delete the folder. Your data
+stays in `%LOCALAPPDATA%\ScreenTracker` until you delete that too.
+
+With Python 3.12 installed you can use the package instead of the .exe:
+`pipx install screentracker-X.Y.Z-py3-none-any.whl`, then `screentracker setup`
+(and `screentracker uninstall` to remove it).
+
+Differences from Linux: videos without keyboard or mouse input count as idle after the idle
+timeout, apps show without their icons, and notifications show "Windows PowerShell" as their sender.
+
+### Ubuntu
 
 ```bash
 ./scripts/install.sh
@@ -79,7 +101,9 @@ Uninstall (keeps your data): `./scripts/uninstall.sh`
 | `screentracker purge --before 2026-01-01` | delete old data (`--all` for everything) |
 | `screentracker setup` / `uninstall` | (re)install or remove extension, service and launcher |
 
-(Use `.venv/bin/screentracker` or activate the venv first.)
+The `screentracker` command lives in the project's virtual environment, so in a new terminal either
+run it as `.venv/bin/screentracker`, or run `source .venv/bin/activate` once (that lasts until you
+close the terminal). On Windows, `ScreenTracker.exe daemon` or `ScreenTracker.exe dashboard` work the same way.
 
 Service logs: `journalctl --user -u screentracker -f` and `~/.local/share/ScreenTracker/logs/`.
 
@@ -97,19 +121,34 @@ Service logs: `journalctl --user -u screentracker -f` and `~/.local/share/Screen
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest            # 40 tests: tracker logic, analytics, config, exports, GUI smoke test
+.venv/bin/pytest            # tracker logic, analytics, config, exports, Windows helpers, GUI smoke test
 .venv/bin/ruff check screentracker tests
 ```
 
 The tracker is tested with a fake desktop probe and a fake clock (see `tests/test_tracker.py`),
 so idle, lock, suspend, video playback, limits and break reminders are all covered without a real desktop.
 
+GitHub Actions runs the tests and the linter on Ubuntu and Windows for every push to `main`
+(`.github/workflows/ci.yml`).
+
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DATABASE.md](docs/DATABASE.md).
+
+## Releasing
+
+1. Set the new version in `screentracker/version.py` (for example `1.2.0`), commit and push.
+2. Tag that commit with the same version and push the tag:
+   ```bash
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+3. `.github/workflows/release.yml` checks the tag matches `version.py`, builds the Python package and
+   `ScreenTracker-v1.2.0-windows.zip`, and publishes them on the Releases page with notes made from
+   the commits since the last release.
 
 ## Requirements
 
 Ubuntu 22.04+ (tested on 24.04, GNOME 46 Wayland), Python 3.12+. Other X11 desktops work through
-`xprop` (install `xprintidle` for idle detection).
+`xprop` (install `xprintidle` for idle detection). Windows 10 or 11 (the .exe needs nothing else installed).
 
 ## License
 

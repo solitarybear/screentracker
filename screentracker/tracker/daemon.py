@@ -8,7 +8,6 @@ the ``activity`` table, which is written to disk every few seconds (so at most
 
 from __future__ import annotations
 
-import fcntl
 import os
 import signal
 import threading
@@ -28,7 +27,7 @@ from screentracker.constants import (
     RUNTIME_INTERVAL,
 )
 from screentracker.database import Activity, Database
-from screentracker.paths import lock_file
+from screentracker.paths import IS_WINDOWS, lock_file
 
 from .backends import DesktopProbe, WindowInfo
 from .notifier import Notifier
@@ -371,8 +370,17 @@ def acquire_lock():
     path.parent.mkdir(parents=True, exist_ok=True)
     fh = open(path, "a+")
     try:
-        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+        if IS_WINDOWS:
+            import msvcrt
+
+            # Windows locks block reads, so lock a byte past the pid that uninstall reads
+            fh.seek(4096)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)  # released when the file closes
+        else:
+            import fcntl
+
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:  # BlockingIOError on Linux, PermissionError on Windows
         fh.close()
         raise AlreadyRunning("Another ScreenTracker daemon is already running") from None
     fh.seek(0)
@@ -396,9 +404,9 @@ def run_daemon() -> int:
         logger.info(f"Received signal {signum}, shutting down")
         stop.set()
 
-    signal.signal(signal.SIGTERM, _stop)
-    signal.signal(signal.SIGINT, _stop)
-    signal.signal(signal.SIGHUP, _stop)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP", "SIGBREAK"):  # each exists on only some systems
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), _stop)
     try:
         probe = create_probe()
     except RuntimeError as exc:

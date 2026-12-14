@@ -1,20 +1,25 @@
 """Filesystem locations.
 
-All user data lives in ``~/.local/share/ScreenTracker`` unless the
+All user data lives in ``~/.local/share/ScreenTracker`` (Windows: ``%LOCALAPPDATA%/ScreenTracker``) unless the
 ``SCREENTRACKER_HOME`` environment variable points somewhere else (handy for
 tests and for running a second, throw-away instance).
 """
 
 import os
+import sys
 from pathlib import Path
 
 from .constants import DATABASE_NAME
+
+IS_WINDOWS = sys.platform == "win32"
 
 
 def data_root() -> Path:
     override = os.environ.get("SCREENTRACKER_HOME")
     if override:
         return Path(override).expanduser()
+    if IS_WINDOWS:
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "ScreenTracker"
     xdg = os.environ.get("XDG_DATA_HOME")
     base = Path(xdg) if xdg else Path.home() / ".local" / "share"
     return base / "ScreenTracker"
@@ -54,4 +59,4 @@ def ensure_directories() -> None:
 
 
 PROJECT_SOURCE_ROOT = Path(__file__).resolve().parent.parent
-RESOURCES_DIR = PROJECT_SOURCE_ROOT / "resources"
+RESOURCES_DIR = Path(__file__).resolve().parent / "resources"

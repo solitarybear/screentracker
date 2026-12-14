@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import configparser
 import os
+import sys
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -31,7 +32,7 @@ _THEME_SET = False
 
 def _ensure_icon_theme() -> None:
     global _THEME_SET
-    if _THEME_SET:
+    if _THEME_SET or sys.platform == "win32":  # Windows: keep Qt's own icons for the standard names
         return
     _THEME_SET = True
     # Qt only knows the system icon folders when it runs inside a desktop session; add them always
@@ -49,6 +50,8 @@ def symbolic(name: str, color: str | None = None, size: int = 16) -> QIcon:
     """A GNOME symbolic icon recoloured to the text colour (symbolic SVGs are drawn dark)."""
     _ensure_icon_theme()
     icon = QIcon.fromTheme(f"{name}-symbolic")
+    if icon.isNull():
+        icon = QIcon.fromTheme(name)
     if icon.isNull():
         return icon
     pm = icon.pixmap(QSize(size, size), 2.0)

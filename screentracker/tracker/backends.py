@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -270,6 +271,10 @@ class X11Probe:
 
 
 def create_probe() -> DesktopProbe:
+    if sys.platform == "win32":
+        from .windows import WindowsProbe
+
+        return WindowsProbe()
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
     if "gnome" in desktop or "unity" in desktop or os.environ.get("GNOME_SETUP_DISPLAY"):
         try:
@@ -286,5 +291,5 @@ def create_probe() -> DesktopProbe:
     if X11Probe.available():
         return X11Probe()
     raise RuntimeError(
-        "No supported desktop found. ScreenTracker needs GNOME (Wayland/X11) or an X11 session."
+        "No supported desktop found. ScreenTracker needs Windows, GNOME (Wayland/X11) or an X11 session."
     )

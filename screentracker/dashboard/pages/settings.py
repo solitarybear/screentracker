@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from datetime import date
 
 from PyQt6.QtCore import QDate, Qt, QUrl
@@ -23,7 +21,7 @@ from screentracker import installer
 from screentracker.analytics.engine import tracker_status
 from screentracker.common.timeutil import day_bounds
 from screentracker.export.exporters import default_export_name, export_report
-from screentracker.paths import data_root, export_path
+from screentracker.paths import IS_WINDOWS, data_root, export_path
 from screentracker.version import APP_NAME, __version__
 
 from ..adw import ActionRow, DatePicker, PrefGroup, Switch, symbolic
@@ -62,12 +60,12 @@ class SettingsPage(Page):
                          "While a video or call keeps the screen awake, time counts even without typing",
                          suffix=self.media))
         self.theme = QComboBox()
-        self.theme.addItem("Follow Ubuntu", "system")
+        self.theme.addItem("Follow the system", "system")
         self.theme.addItem("Dark", "dark")
         self.theme.addItem("Light", "light")
         self.theme.setAccessibleName("Appearance")
         self.theme.currentIndexChanged.connect(lambda _i: self._theme_changed(self.theme.currentData()))
-        tr.add(ActionRow("Appearance", "Follows Ubuntu's style and accent colour by default",
+        tr.add(ActionRow("Appearance", "Follows your system's light or dark style and accent colour by default",
                          icon=symbolic("weather-clear-night"), suffix=self.theme))
         self.body.addWidget(tr)
 
@@ -134,15 +132,18 @@ class SettingsPage(Page):
         self.start_btn = QPushButton("Start")
         self.start_btn.clicked.connect(self._start_tracker)
         self.r_tracker = sy.add(ActionRow("Tracker", icon=symbolic("computer"), suffix=self.start_btn))
-        self.r_ext = sy.add(ActionRow("GNOME Shell extension", "Tells the tracker which window is in front",
-                                      icon=symbolic("view-grid")))
-        self.r_svc = sy.add(ActionRow("Start at login", "Runs as a background service for your user only",
+        self.r_ext = ActionRow("GNOME Shell extension", "Tells the tracker which window is in front",
+                               icon=symbolic("view-grid"))
+        if not IS_WINDOWS:
+            sy.add(self.r_ext)
+        self.r_svc = sy.add(ActionRow("Start at login", "Starts the tracker when you sign in, for your user only",
                                       icon=symbolic("power-profile-balanced")))
         setup = QPushButton("Set up or repair")
         setup.setObjectName("Suggested")
         setup.clicked.connect(self._run_setup)
-        sy.add(ActionRow("Set up or repair tracking", "Installs the extension, the service and the app launcher",
-                         suffix=setup))
+        sy.add(ActionRow("Set up or repair tracking",
+                         "Starts tracking at sign-in and adds ScreenTracker to the Start menu" if IS_WINDOWS
+                         else "Installs the extension, the service and the app launcher", suffix=setup))
         self.body.addWidget(sy)
         about = QLabel(f"{APP_NAME} {__version__} · MIT License")
         about.setObjectName("Faint")
@@ -208,12 +209,13 @@ class SettingsPage(Page):
         self.refresh()
 
     def _run_setup(self):
-        if QMessageBox.question(
-            self, "Install integration",
-            "This will (for your user only):\n\n"
-            "• install & enable the ScreenTracker GNOME Shell extension\n"
-            "• add a systemd user service so tracking starts at login\n"
-            "• add ScreenTracker to your app grid\n\nContinue?") != QMessageBox.StandardButton.Yes:
+        steps = ("• start the tracker when you sign in to Windows\n• add ScreenTracker to the Start menu"
+                 if IS_WINDOWS else
+                 "• install & enable the ScreenTracker GNOME Shell extension\n"
+                 "• add a systemd user service so tracking starts at login\n"
+                 "• add ScreenTracker to your app grid")
+        if QMessageBox.question(self, "Install integration", f"This will (for your user only):\n\n{steps}\n\n"
+                                "Continue?") != QMessageBox.StandardButton.Yes:
             return
         try:
             msgs = installer.setup(start_service=True)
@@ -224,13 +226,11 @@ class SettingsPage(Page):
         self.refresh()
 
     def _start_tracker(self):
-        if installer.SERVICE_FILE.exists():
-            subprocess.run(["systemctl", "--user", "start", installer.SERVICE_NAME], check=False)
-        else:
-            subprocess.Popen([sys.executable, "-m", "screentracker", "daemon"],
-                             cwd=str(installer.PROJECT_SOURCE_ROOT), start_new_session=True,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             env={**os.environ})
+        try:
+            installer.start_tracker()
+        except OSError as exc:
+            QMessageBox.critical(self, "Tracker", f"Could not start the tracker: {exc}")
+            return
         QMessageBox.information(self, "Tracker", "Tracker starting… the status in the sidebar updates "
                                 "within a few seconds.")
 
@@ -253,14 +253,19 @@ class SettingsPage(Page):
             size = 0.0
         span = ""
         if first:
-            span = f" since {date.fromtimestamp(first):%-d %b %Y}"
+            d = date.fromtimestamp(first)
+            span = f" since {d.day} {d:%b %Y}"
         self.r_data.set(subtitle=f"{db.row_count():,} sessions{span}", value=f"{size:.1f} MB")
 
-        offline = installer.service_offline()
-        self.r_net.set(subtitle=("Blocked by the system: the tracker service can only use local sockets"
-                                 if offline else "No network code, but the service isn't locked down yet. "
-                                 "Run Set up or repair below."),
-                       value="Blocked" if offline else "Not locked", tone="good" if offline else "warn")
+        if IS_WINDOWS:  # Windows can't lock one program off the network without admin rights
+            self.r_net.set(subtitle="ScreenTracker has no network code. Windows can't block it for one "
+                           "program without admin rights, so that extra lock isn't added.", value="")
+        else:
+            offline = installer.service_offline()
+            self.r_net.set(subtitle=("Blocked by the system: the tracker service can only use local sockets"
+                                     if offline else "No network code, but the service isn't locked down yet. "
+                                     "Run Set up or repair below."),
+                           value="Blocked" if offline else "Not locked", tone="good" if offline else "warn")
         st = tracker_status(db)
         backend = st["backend"] or "unknown"
         self.r_tracker.set(subtitle=f"Window detection: {backend}" if st["running"] else "Not running",
@@ -272,7 +277,7 @@ class SettingsPage(Page):
                            "show as Unknown.", value="Waiting", tone="warn")
         else:
             self.r_ext.set(value="Installed" if ext else "Not installed", tone="good" if ext else "bad")
-        svc = installer.SERVICE_FILE.exists()
+        svc = installer.autostart_enabled()
         self.r_svc.set(value="On" if svc else "Off", tone="good" if svc else None)
         self.ex_from.restyle()
         self.ex_to.restyle()
