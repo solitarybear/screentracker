@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov", "ruff", "black", "mypy"]
+dev = ["pytest>=8", "pytest-cov", "ruff==0.15.20", "black", "mypy"]  # ruff pinned: new releases add rules
 
 [project.scripts]
 screentracker = "screentracker.cli:main"

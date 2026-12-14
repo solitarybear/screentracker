@@ -2,6 +2,6 @@
 
 pytest>=8
 pytest-cov
-ruff
+ruff==0.15.20
 black
 mypy
